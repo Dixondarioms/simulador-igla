@@ -66,7 +66,7 @@
     "borde_paneo": 0.12,
     "paneo_deg_s": 50,
     "sensibilidad_raton": 0.08,
-    "tamano_minimo_px": 3,
+    "tamano_minimo_px": 4,
     "altura_ojos_m": 1.7,
     "pitch_min": -5,
     "pitch_max": 75,

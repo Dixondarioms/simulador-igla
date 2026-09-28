@@ -76,6 +76,8 @@ func _dibujar() -> void:
 	if cam == null:
 		return
 	var ojo := cam.global_position
+	# Cerca de la camara la cinta no puede ser mas ancha que un par de grados:
+	# el humo del disparo, a un metro del operador, taparia media pantalla.
 	_im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in pos.size():
 		var a := pos[maxi(i - 1, 0)]
@@ -83,7 +85,7 @@ func _dibujar() -> void:
 		var tangente := (b - a).normalized()
 		var lado := tangente.cross(ojo - pos[i]).normalized()
 		var k := clampf(edad[i] / vida, 0.0, 1.0)
-		var w := lerpf(ancho0, ancho1, sqrt(k))
+		var w := minf(lerpf(ancho0, ancho1, sqrt(k)), ojo.distance_to(pos[i]) * 0.03)
 		var c := color
 		c.a *= pow(1.0 - k, 1.5)
 		_im.surface_set_color(c)

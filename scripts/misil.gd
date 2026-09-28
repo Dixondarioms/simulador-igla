@@ -111,8 +111,12 @@ func _physics_process(dt: float) -> void:
 	_llama.visible = motor
 	_luz.visible = motor
 
-	var acel := Vector3(0, -9.8, 0)
+	# En la eyeccion no se deja caer: sale a metro y medio del suelo y, con
+	# el motor aun apagado, cualquier caida lo mete en tierra. Despues la
+	# gravedad actua y el guiado la compensa.
+	var acel := Vector3.ZERO
 	if t >= te:
+		acel.y -= 9.8
 		_revisar_bengalas()
 		acel += _guiado()
 
@@ -123,7 +127,7 @@ func _physics_process(dt: float) -> void:
 	velocidad = velocidad.normalized() * rapidez
 	position += velocidad * dt
 	_orientar()
-	if motor or t < te:
+	if (motor or t < te) and (global_position - origen).length() > 8.0:
 		_estela.agregar(global_position - velocidad.normalized() * 0.9)
 
 	if position.y <= mundo.terreno.altura(position.x, position.z):

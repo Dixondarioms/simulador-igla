@@ -49,7 +49,7 @@ func actualizar(dt: float, origen: Vector3, dir: Vector3, fuentes: Array) -> Str
 		candidato = null
 		_permanencia = 0.0
 	if capturado != null:
-		var sigue := is_instance_valid(capturado) and not capturado.terminado
+		var sigue: bool = is_instance_valid(capturado) and not capturado.terminado
 		if sigue:
 			var v: Vector3 = capturado.global_position - origen
 			var s := senal_de(capturado, origen)

@@ -54,6 +54,7 @@ func construir() -> void:
 	mesh = st.commit()
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
 	m.roughness = 1.0
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material_override = m
@@ -72,6 +73,7 @@ func poblar_arboles(padre: Node3D, cantidad: int = 2500, semilla: int = 3) -> vo
 	cono.rings = 1
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
 	mat.roughness = 1.0
 	cono.material = mat
 	var mm := MultiMesh.new()
