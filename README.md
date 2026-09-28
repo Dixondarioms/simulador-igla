@@ -1,6 +1,6 @@
 # Simulador Igla
 
-Simulador en Godot 4 para entrenar al operador del lanzador portátil Igla con un **facsímil** del lanzador. El facsímil lleva una IMU en el tubo y los controles reales. Se practica la secuencia de **detección y disparo** y el instructor recibe una evaluación con tiempos y errores.
+Simulador en Godot 4 para entrenar al operador del lanzador portátil Igla con un **facsímil** del lanzador. El facsímil lleva una IMU en el tubo y los controles reales. Se practica la secuencia de **detección y disparo**, y el instructor la sigue desde una **consola aparte**, con radar, estado del lanzador y cámaras. Al final recibe una evaluación con tiempos y errores.
 
 Los valores tácticos (vida de la fuente, campo del buscador, alcance, velocidad del misil…) son **parámetros genéricos de entrenamiento** en `datos/parametros.json`; no son datos técnicos del sistema real.
 
@@ -8,20 +8,44 @@ Los valores tácticos (vida de la fuente, campo del buscador, alcance, velocidad
 
 1. Retirar la **tapa** del tubo.
 2. Activar la **fuente (BCU)**. Tarda unos segundos en estar lista y dura un tiempo limitado; si se agota sin disparar hay que cambiarla.
-3. **Detectar** la aeronave a simple vista y encararla.
+3. **Detectar** la aeronave a simple vista y encararla. De noche solo se ven sus luces de navegación.
 4. **Interrogar con el IFF**: un amigo responde con tres pitidos; "sin respuesta" da un tono grave.
-5. Llevar el **gatillo a la primera etapa**. El buscador se enciende y, si capta el blanco, suena el **tono de captura** y se enciende la luz.
-6. Llevar el **gatillo a fondo**. Con captura sale el misil; sin captura el disparo se bloquea.
+5. **Gatillo a la primera etapa**: el buscador se enciende y, si capta el blanco, suena el **tono de captura**.
+6. **Gatillo a fondo**: con captura sale el misil; sin captura el disparo se bloquea.
 
-La firma térmica depende del aspecto del blanco: de cola se ve mucho y de frente poco. El selector **persecución / encuentro** cambia la sensibilidad del buscador. El misil se guía por navegación proporcional, explota por espoleta de proximidad y puede irse detrás de una bengala.
+La firma térmica depende del aspecto del blanco: de cola se ve mucho y de frente poco. El selector **persecución / encuentro** cambia la sensibilidad del buscador. El misil sale con una leve sobreelevación y se guía por navegación proporcional. Explota por espoleta de proximidad y puede irse detrás de una bengala.
 
-Al terminar se muestran el puntaje y los errores de procedimiento. Todo se guarda en `%APPDATA%\SimuladorIgla\resultados\*.json`. Los errores se clasifican así:
+Al terminar se ven el puntaje y los errores de procedimiento. Todo se guarda en `%APPDATA%\SimuladorIgla\resultados\*.json`. Los errores se clasifican así:
 
 | Gravedad | Casos |
 |---|---|
 | Leve | Orden incorrecto |
 | Media | Disparo sin captura, sin IFF, fuera de alcance, fuente agotada |
 | Grave | Disparo contra aeronave amiga: puntaje 0 |
+
+## Dos pantallas: proyección y consola
+
+- **Proyección** (monitor del proyector): solo la escena que ve el operador y la mira colimadora. No muestra nada del instructor. Entre ejercicios dice "en espera".
+- **Consola del instructor** (otro monitor):
+  - **Menú:** operador, escenario, condiciones (clima, hora, cielo, ambiente) y en qué monitor va cada ventana. La configuración de monitores se guarda en `%APPDATA%\SimuladorIgla\puesto.json`.
+  - **Ejercicio:**
+    - Lámparas de estado: tubo, tapa, fuente (con su tiempo), buscador, selector, última respuesta del IFF, misiles y facsímil.
+    - Indicador grande: **BLANCO ENGANCHADO** / BUSCANDO / SIN CAPTURA.
+    - Barra de señal IR y el misil en vuelo (tiempo y distancia al blanco).
+    - **Radar PPI**:
+      - norte arriba, haz de 2 s con fósforo que se apaga;
+      - trazas numeradas con clase (amigo ○ / hostil ◇), distancia, altura, velocidad y rumbo;
+      - la dirección del tubo y el campo del buscador;
+      - el sector que abarca la proyección y los misiles.
+      - Los helicópteros muy bajos y lejanos se pierden en el terreno.
+      - La rueda del ratón cambia el alcance: 6, 12 o 20 km.
+    - **Telescopio**: el blanco capturado o el más cercano, con zoom. De noche, con visión nocturna. Después de un derribo sigue mirando el lugar del impacto.
+    - **Cámara del misil** mientras vuela; si no, el espejo de la proyección.
+    - Registro de eventos con colores.
+    - **Lanzador virtual**: botones de tapa, fuente, IFF, gatillo 1ª, disparo y selector, para probar sin facsímil.
+  - **Resultados**: puntaje, aeronaves, errores. Botones para repetir o volver al menú.
+
+Con un solo monitor, la consola se abre como ventana encima de la proyección.
 
 ## Puesta en marcha
 
@@ -35,41 +59,90 @@ lanzar_igla.bat
 2. `herramientas\godot\` de este repo;
 3. `..\simulador\herramientas\godot\` (el del simulador de tiro).
 
-También arranca el puente serial del facsímil si está instalado `pyserial`:
+La primera vez importa los modelos (tarda cerca de un minuto). Si hay `pyserial`, también arranca el puente serial del facsímil:
 
 ```bat
 py -m pip install -r hardware\requirements.txt
 ```
 
-Para usar el proyector a pantalla completa:
+### Probar sin facsímil
 
-```bat
-lanzar_igla.bat --completa --pantalla=1
-```
+No hace falta el lanzador ni ninguna cámara:
 
-### Sin facsímil (ratón y teclado)
+- **Ratón sobre la proyección**: apuntar.
+- **Teclado** (en cualquiera de las dos ventanas):
 
-| Control | Tecla |
-|---|---|
-| Apuntar | ratón |
-| Tapa | T |
-| Fuente (BCU) | B |
-| IFF | F |
-| Selector de modo | N |
-| Gatillo 1ª etapa | botón derecho o Espacio (mantener) |
-| Gatillo 2ª etapa | botón izquierdo o Intro |
+  | Control | Tecla |
+  |---|---|
+  | Tapa | T |
+  | Fuente | B |
+  | IFF | F |
+  | Selector | N |
+  | Gatillo 1ª etapa | botón derecho o Espacio (mantener) |
+  | Disparo | botón izquierdo o Intro |
+
+- **Lanzador virtual** de la consola: los mismos controles con botones.
+- **Demostración** (menú de la consola): un piloto automático hace la secuencia completa.
 
 ### Teclas del instructor
 
 | Tecla | Acción |
 |---|---|
-| F1 | panel de estado (aeronaves, distancias, IFF, BCU, captura) |
-| M | vista pantalla / vista mira |
+| P | pausa |
+| M | vista pantalla / mira |
 | C | calibrar facsímil |
 | X | recentrar la IMU |
-| P | pausa |
 | Esc | terminar |
-| F11 | pantalla completa |
+| F11 | pantalla completa de la ventana activa |
+| F1 | panel de estado sobre la proyección (para usar con un solo monitor) |
+
+## Condiciones: clima, hora, cielo y ambiente
+
+- **Clima**: despejado, poco nuboso, nublado, cubierto o neblina.
+  - Las nubes son procedurales, se mueven con el viento y cambian la luz.
+  - La niebla reduce la visibilidad; la consola indica cuántos km se ve.
+- **Hora**: mañana, mediodía, tarde, atardecer o noche.
+  - El sol sale por el este.
+  - Al atardecer el horizonte se enciende.
+  - De noche hay estrellas, luz de luna y las aeronaves llevan luces de navegación.
+- **Cielo**: procedural, o un **panorama** (imagen equirrectangular `.jpg`, `.png` o `.hdr`) puesto en `cielos\`. Incluye `atardecer_montanas.jpg`, sacado del modelo del macizo.
+- **Ambiente**: el puesto de tiro.
+
+  | Ambiente | Modelo | Puesto del operador |
+  |---|---|---|
+  | Campo abierto | ninguno (procedural) | en el llano |
+  | Cumbre rocosa con pinos | `the_landscape_is_a_forest_in_the_mountains.glb` | automático, en lo alto |
+  | Borde del bosque | `a_forest_3_with_a_road_at_night_for_game.glb` | a mano, en el borde norte, mirando al campo |
+  | Pradera al pie del macizo | `landscape_forest__mountains.glb` | automático; los cerros tapan parte del cielo |
+
+  Los modelos descargados son dioramas de unos cientos de metros. Se escalan a tamaño real y se ponen alrededor del operador; el terreno procedural sigue desde sus bordes hasta el horizonte. El puesto automático busca un lugar parejo, sin árboles encima y con el horizonte libre hacia el frente.
+
+Cada escenario trae su clima, hora y ambiente por defecto. La consola puede cambiarlos.
+
+## Modelos, ambientes y sonidos descargados
+
+No están en git (pesan y cada uno tiene su licencia); se copian a mano:
+
+| Carpeta | Qué va | Configuración |
+|---|---|---|
+| `modelos\` | aeronaves `.glb` | `datos/modelos.json`: archivo, giro para que la nariz mire al frente, largo real |
+| `ambientes\` | puestos de tiro `.glb` | `datos/ambientes.json`: escala, puesto (`"auto"` o `[u, v]`), qué nodos quitar |
+| `cielos\` | panoramas | aparecen solos en el menú |
+| `sonidos\` | `explosion_cercana`, `explosion_lejana`, `lanzamiento` (`.ogg`, `.wav` o `.mp3`) | reemplazan a los sonidos generados |
+
+Modelos que ya usa: `sukhoi_su_33_flanker_d.glb` (Su-33, enemigo por defecto) y `f16a.glb` (F-16). Cada modelo se escala solo a su largo real. En un escenario se elige con `"modelo": "f16"`.
+
+Después de agregar modelos, correr `importar_modelos.bat` para que carguen rápido. Sin importar también funcionan, pero tardan más en cargar.
+
+### Recomendado descargar (opcional)
+
+- **Un helicóptero** en `.glb` (Sketchfab, descarga gratuita), por ejemplo "Mi-24 Hind", "Mi-17", "UH-60 Black Hawk" o "Bell UH-1 Huey". Guardarlo como `modelos\helicoptero.glb`. Si no se ve de frente, ajustar `giro_deg` en `datos/modelos.json` (0, 90, -90 o 180). Mientras no esté, se usa uno hecho con piezas simples.
+- **Sonidos reales de explosión**, por ejemplo de Pixabay o Freesound buscando "distant explosion" y "explosion". Guardarlos como `sonidos\explosion_lejana.ogg` y `sonidos\explosion_cercana.ogg`.
+- **Cielos HDRI** de Poly Haven (gratuitos), por ejemplo buscando "puresky", en `.hdr` 4K. Van en `cielos\`.
+
+### El sonido de la explosión
+
+Se genera en código con cuatro capas: chasquido, golpe grave, cuerpo y retumbo que rueda. Hay una versión cercana y otra lejana, con el volumen según la distancia. Llega con el **retardo real del sonido**: a 3 km se oye unos 9 s después del fogonazo. Para que suene al instante, poner `"sonido": {"retardo_realista": false}` en los parámetros.
 
 ## El facsímil
 
@@ -99,13 +172,13 @@ De vuelta, el simulador manda `{"tono":1,"luz":1,"vib":0}` al puerto 47901, y el
 
 ### Calibración con el proyector
 
-En el menú, **Calibrar facsímil** (o **C** durante un ejercicio). Apunte el tubo al centro y después a las dos marcas de las esquinas, y en cada una apriete el gatillo a la primera etapa.
+En la consola, **Calibrar facsímil** (o **C** durante un ejercicio). Apunte el tubo al centro y después a las dos marcas de las esquinas, y en cada una apriete el gatillo a la primera etapa.
 
 El simulador mide cuántos grados abarca la pantalla vista desde el operador y ajusta la cámara a ese campo. Así, apuntar a algo en la pared es apuntarle en el mundo. La calibración se guarda en `%APPDATA%\SimuladorIgla\calibracion.json`. Con el tiempo la IMU deriva: **X** recentra apuntando al centro.
 
 En **modo pantalla** la imagen queda quieta y la retícula va donde apunta el tubo. Al acercarla al borde, la cámara gira para seguir un blanco que cruza. En **modo mira** (M) la cámara sigue al tubo.
 
-### Probar sin hardware
+### IMU simulada
 
 `hardware/imu_falsa.py` manda por UDP lo mismo que el facsímil:
 
@@ -121,19 +194,23 @@ Están en `datos/escenarios/*.json`. El instructor puede añadir los suyos en `%
 
 ```json
 {
-  "nombre": "Helicoptero en aproximacion",
+  "nombre": "Cazas: F-16 propio y Su-33 enemigo",
   "descripcion": "...",
-  "hora": 10.5, "clima": "despejado", "misiles": 2, "duracion_max_s": 240,
-  "vista_inicial": { "yaw": 0, "pitch": 3 },
+  "hora": "tarde", "clima": "poco_nuboso", "ambiente": "cumbre",
+  "misiles": 2, "duracion_max_s": 200,
+  "vista_inicial": { "yaw": -10, "pitch": 4 },
   "blancos": [
-    { "nombre": "Helicoptero 1", "tipo": "helicoptero", "amigo": false,
-      "velocidad_mps": 60, "retardo_s": 4, "bengalas": 0,
-      "ruta": [[-800, 7500, 150], [-300, 3500, 120], [200, 1500, 100]] }
+    { "nombre": "Su-33", "tipo": "avion", "modelo": "su33", "amigo": false,
+      "velocidad_mps": 210, "retardo_s": 30, "bengalas": 4,
+      "ruta": [[-9000, 8000, 350], [-3500, 3500, 220], [3000, 1600, 250]] }
   ]
 }
 ```
 
-`tipo` es `avion` o `helicoptero`. Si existe `modelos/<tipo>.glb` se usa ese modelo (mirando a -Z, en metros); si no, uno hecho con piezas simples.
+- `tipo`: `avion` o `helicoptero`.
+- `hora`: `manana`, `mediodia`, `tarde`, `atardecer`, `noche`, o un número.
+- `clima`: `despejado`, `poco_nuboso`, `nublado`, `cubierto` o `neblina`.
+- `ambiente`: `campo`, `cumbre`, `bosque` o `macizo`.
 
 Los ajustes propios de cada puesto van en `%APPDATA%\SimuladorIgla\parametros.json`. Solo hace falta poner las claves que cambian; pisan a las de `datos/parametros.json`.
 
@@ -149,24 +226,42 @@ Prueba automática del simulador completo, sin ventana y a toda velocidad. Un pi
 Godot_v4.7.2-stable_win64_console.exe --headless --fixed-fps 60 --path . -- --escenario=03 --autoprueba --salir-al-terminar
 ```
 
+Con ventana se pueden guardar capturas de la proyección y de la consola:
+
+```
+--captura=proy.png --captura-consola=cons.png --captura-t=70
+--captura-serie=carpeta/base --captura-tiempos=56,58,62
+```
+
 ## Estructura
 
 ```
-project.godot, escenas/        principal (menú/resultados) y mundo (ejercicio)
+project.godot, escenas/        principal y mundo
 scripts/
-  config.gd       parámetros y escenarios (autoload)
-  entrada.gd      facsímil por UDP + respaldo de ratón y teclado (autoload)
+  principal.gd    las dos ventanas, menú -> ejercicio -> resultados
+  consola.gd      consola del instructor: menú, estado, radar, cámaras, registro
+  radar.gd        pantalla PPI
+  config.gd       parámetros, escenarios, modelos y ambientes (autoload)
+  entrada.gd      facsímil por UDP + ratón, teclado y lanzador virtual (autoload)
   lanzador.gd     la secuencia del operador y sus errores
   buscador.gd     buscador IR antes del lanzamiento: campo, firma, captura
   misil.gd        vuelo, navegación proporcional, espoleta, bengalas
-  blanco.gd       aeronaves sobre su ruta; firma según aspecto; bengalas
-  vista.gd        cámara, calibración IMU → pantalla, paneo, modo mira
-  reticula.gd     mira colimadora, luz de captura, puntos lejanos
-  hud.gd          panel del instructor, avisos, recuadro del misil
+  blanco.gd       aeronaves: ruta, firma según aspecto, bengalas, luces, derribo
+  cielo.gd        clima, hora, sol/luna, niebla, panoramas
+  ambiente.gd     puesto de tiro con modelo descargado: escala, alturas, puesto
+  modelos.gd      carga de GLB (importados o en el momento)
+  terreno.gd      terreno procedural hasta el horizonte
+  efectos.gd      explosiones, fuego, humo y restos con partículas
+  estela.gd       estelas de humo (cinta orientada en la GPU)
+  vista.gd        cámara, calibración IMU -> pantalla, paneo, modo mira
+  reticula.gd     mira colimadora, luz de captura, puntos lejanos, luces de noche
+  hud.gd          panel y avisos sobre la proyección (un solo monitor)
   evaluacion.gd   registro de eventos, puntaje, resultados en JSON
-  sonidos.gd      tonos generados en código (sin archivos de audio)
-  terreno.gd, estela.gd, efectos.gd, bengala.gd, piloto.gd
-datos/            parametros.json y escenarios/
+  sonidos.gd      tonos y explosiones generados en código
+  bengala.gd, piloto.gd
+shaders/          cielo (nubes, sol, estrellas) y estela
+datos/            parametros.json, modelos.json, ambientes.json, escenarios/
+modelos/ ambientes/ cielos/ sonidos/   descargados (no están en git)
 hardware/         firmware ESP32, puente serial, IMU falsa
 tests/            pruebas de Python
 ```

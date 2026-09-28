@@ -21,7 +21,9 @@ var _fase_mod := 0.0
 var _vol := 0.0
 var _ruido_f := 0.0
 var _rng := RandomNumberGenerator.new()
-var _sonidos := {}
+# Se fabrican una sola vez por sesion: las explosiones son varios segundos de
+# muestras calculadas en GDScript.
+static var _sonidos := {}
 var _reproductores: Array[AudioStreamPlayer] = []
 
 
@@ -39,7 +41,8 @@ func _ready() -> void:
 		var r := AudioStreamPlayer.new()
 		add_child(r)
 		_reproductores.append(r)
-	_fabricar()
+	if _sonidos.is_empty():
+		_fabricar()
 
 
 func _process(_delta: float) -> void:
@@ -70,7 +73,7 @@ func reproducir(nombre: String, retardo: float = 0.0, volumen_db: float = 0.0) -
 	if retardo > 0.0:
 		get_tree().create_timer(retardo).timeout.connect(reproducir.bind(nombre, 0.0, volumen_db))
 		return
-	var s: AudioStreamWAV = _sonidos.get(nombre)
+	var s: AudioStream = _sonidos.get(nombre)
 	if s == null:
 		return
 	var libre := _reproductores[0]
@@ -94,9 +97,93 @@ func _fabricar() -> void:
 	_sonidos["iff_sin"] = _wav(_pitidos(420.0, 0.45, 0.0, 1, 0.3))
 	_sonidos["error"] = _wav(_cuadrada(180.0, 0.35, 0.25))
 	_sonidos["agotada"] = _wav(_barrido(900.0, 180.0, 1.0, 0.2))
-	_sonidos["lanzamiento"] = _wav(_mezcla(_ruido_env(0.25, 0.002, 0.2, 0.5, 0.9),
-			_ruido_env(2.2, 0.25, 1.9, 0.25, 0.6)))
-	_sonidos["explosion"] = _wav(_ruido_env(2.5, 0.01, 2.4, 0.06, 1.0))
+	_sonidos["radar_nuevo"] = _wav(_pitidos(1800.0, 0.05, 0.05, 2, 0.18))
+	_sonidos["lanzamiento"] = _wav(_normalizar(_lanzamiento(), 0.95))
+	_sonidos["explosion_cercana"] = _wav(_normalizar(_explosion(false), 0.97))
+	_sonidos["explosion_lejana"] = _wav(_normalizar(_explosion(true), 0.97))
+	_sonidos["explosion"] = _sonidos["explosion_lejana"]
+	_cargar_propios()
+
+
+## Si en sonidos/ hay un archivo con el mismo nombre (explosion_cercana.ogg,
+## explosion_lejana.wav, lanzamiento.mp3...) se usa ese en vez del fabricado.
+func _cargar_propios() -> void:
+	var dir := DirAccess.open("res://sonidos")
+	if dir == null:
+		return
+	for a in dir.get_files():
+		var nombre := a.get_basename()
+		var ext := a.get_extension().to_lower()
+		var ruta := ProjectSettings.globalize_path("res://sonidos".path_join(a))
+		var s: AudioStream = null
+		match ext:
+			"ogg":
+				s = AudioStreamOggVorbis.load_from_file(ruta)
+			"mp3":
+				s = AudioStreamMP3.load_from_file(ruta)
+			"wav":
+				s = AudioStreamWAV.load_from_file(ruta)
+		if s != null:
+			_sonidos[nombre] = s
+			print("sonido propio: ", a)
+
+
+## El estampido de la cabeza de guerra. De cerca: chasquido seco, golpe
+## grave y retumbo. De lejos el aire se come los agudos: queda un "bum"
+## sordo con una cola larga que rueda (el eco en el terreno).
+func _explosion(lejos: bool) -> PackedFloat32Array:
+	var m := PackedFloat32Array()
+	if not lejos:
+		m = _ruido_env(0.06, 0.0005, 0.04, 0.95, 1.0)
+	m = _mezcla(m, _golpe(90.0 if not lejos else 60.0, 30.0, 0.7, 1.0))
+	m = _mezcla(m, _ruido_env(1.8, 0.004, 1.2, 0.12 if not lejos else 0.05, 0.9))
+	var cola := _ruido_env(5.5 if lejos else 4.0, 0.15, 4.5 if lejos else 3.0, 0.025, 0.7)
+	for i in cola.size():
+		var t := i / MUESTREO
+		cola[i] *= 0.65 + 0.35 * sin(TAU * 0.8 * t + sin(TAU * 0.23 * t) * 2.0)
+	return _mezcla(m, cola)
+
+
+## Salida del tubo: el golpe de la carga de eyeccion y, un instante
+## despues, el rugido del motor que se aleja.
+func _lanzamiento() -> PackedFloat32Array:
+	var m := _mezcla(_ruido_env(0.05, 0.0005, 0.04, 0.9, 0.8), _golpe(140.0, 60.0, 0.18, 0.9))
+	var motor := _ruido_env(2.6, 0.08, 2.0, 0.35, 0.8)
+	var retardo := PackedFloat32Array()
+	retardo.resize(int(0.3 * MUESTREO))
+	retardo.append_array(motor)
+	return _mezcla(m, _mezcla(retardo, _ruido_env(2.9, 0.3, 2.4, 0.05, 0.6)))
+
+
+## Un golpe grave: una senoide que baja de tono y se apaga.
+func _golpe(f0: float, f1: float, dur: float, vol: float) -> PackedFloat32Array:
+	var m := PackedFloat32Array()
+	var n := int(dur * MUESTREO)
+	var fase := 0.0
+	for i in n:
+		var k := float(i) / n
+		fase += TAU * lerpf(f0, f1, sqrt(k)) / MUESTREO
+		m.append(sin(fase) * vol * exp(-k * 5.0) * minf(1.0, i / 40.0))
+	return m
+
+
+func _normalizar(m: PackedFloat32Array, pico: float) -> PackedFloat32Array:
+	var mx := 0.0001
+	for v in m:
+		mx = maxf(mx, absf(v))
+	var k := pico / mx
+	for i in m.size():
+		m[i] *= k
+	return m
+
+
+## Una explosion a `distancia` metros: la version cercana o la lejana, con
+## el volumen que corresponde y el retardo del sonido (340 m/s).
+func explosion(distancia: float) -> void:
+	var db := clampf(-20.0 * log(maxf(distancia, 150.0) / 150.0) / log(10.0) * 0.4, -11.0, 0.0)
+	db += Config.num("sonido.volumen_explosion_db", 0.0)
+	var retardo := distancia / 340.0 if Config.si("sonido.retardo_realista", true) else 0.0
+	reproducir("explosion_lejana" if distancia > 1200.0 else "explosion_cercana", retardo, db)
 
 
 func _wav(m: PackedFloat32Array) -> AudioStreamWAV:

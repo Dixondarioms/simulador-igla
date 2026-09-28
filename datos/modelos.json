@@ -1,0 +1,25 @@
+{
+  "_nota": "Modelos de aeronaves. Los .glb van en modelos/ (no estan en git). giro_deg: lo que hay que girar el modelo para que la nariz mire al frente (-Z). longitud_m: largo real; el modelo se escala a eso. Si el archivo no esta, se usa uno hecho con piezas simples.",
+  "su33": {
+    "nombre": "Su-33",
+    "clase": "avion",
+    "archivo": "res://modelos/sukhoi_su_33_flanker_d.glb",
+    "giro_deg": -90,
+    "longitud_m": 21.9
+  },
+  "f16": {
+    "nombre": "F-16",
+    "clase": "avion",
+    "archivo": "res://modelos/f16a.glb",
+    "giro_deg": 0,
+    "longitud_m": 15.0
+  },
+  "helicoptero": {
+    "nombre": "Helicoptero",
+    "clase": "helicoptero",
+    "archivo": "res://modelos/helicoptero.glb",
+    "giro_deg": 0,
+    "longitud_m": 18.0
+  },
+  "_por_defecto": { "avion": "su33", "helicoptero": "helicoptero" }
+}

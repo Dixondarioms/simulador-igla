@@ -12,8 +12,9 @@ extends Node
 ## desarrollar sin hardware:
 ##   T tapa - B fuente (BCU) - F IFF - N selector de modo
 ##   boton derecho o Espacio = gatillo 1a etapa; izquierdo o Intro = 2a etapa
-## Las dos fuentes se suman: la tecla sirve de respaldo aunque el facsimil
-## este conectado.
+## Y en la consola del instructor hay botones que hacen de lanzador
+## (virtual()). Todas las fuentes se suman: la tecla sirve de respaldo
+## aunque el facsimil este conectado.
 
 signal boton(nombre: String, apretado: bool)
 
@@ -28,6 +29,7 @@ var _retorno := PacketPeerUDP.new()
 var _hw := {}
 var _teclado := {}
 var _raton := {}
+var _virtual := {}
 var _estado := {}
 var _q := Quaternion.IDENTITY
 var _t_paquete := -100000
@@ -44,6 +46,7 @@ func _ready() -> void:
 		_hw[b] = false
 		_teclado[b] = false
 		_raton[b] = false
+		_virtual[b] = false
 		_estado[b] = false
 	var puerto := PUERTO
 	var texto := OS.get_environment("IGLA_PUERTO")
@@ -129,6 +132,7 @@ func simular(nombre: String, valor: bool) -> void:
 ## Un tubo nuevo viene con la tapa puesta: la tecla T vuelve a "puesta".
 func reiniciar_tecla(nombre: String) -> void:
 	_teclado[nombre] = false
+	_virtual[nombre] = false
 	_combinar()
 
 
@@ -142,11 +146,27 @@ func enviar_retorno(d: Dictionary) -> void:
 	_retorno.put_packet(texto.to_utf8_buffer())
 
 
+## Los botones del lanzador virtual de la consola.
+func virtual(nombre: String, valor: bool) -> void:
+	_virtual[nombre] = valor
+	_combinar()
+
+
+func estado_virtual(nombre: String) -> bool:
+	return bool(_virtual.get(nombre, false))
+
+
 func _unhandled_input(evento: InputEvent) -> void:
+	procesar(evento)
+
+
+## Una tecla o boton del raton, venga de la ventana que venga (la consola
+## reenvia aqui sus teclas). Devuelve true si era un control del lanzador.
+func procesar(evento: InputEvent) -> bool:
 	if evento is InputEventKey:
 		var k := evento as InputEventKey
 		if k.echo:
-			return
+			return false
 		match k.physical_keycode:
 			KEY_T:
 				if k.pressed:
@@ -163,7 +183,7 @@ func _unhandled_input(evento: InputEvent) -> void:
 			KEY_ENTER, KEY_KP_ENTER:
 				_teclado["g2"] = k.pressed
 			_:
-				return
+				return false
 	elif evento is InputEventMouseButton:
 		var m := evento as InputEventMouseButton
 		match m.button_index:
@@ -172,15 +192,16 @@ func _unhandled_input(evento: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT:
 				_raton["g2"] = m.pressed
 			_:
-				return
+				return false
 	else:
-		return
+		return false
 	_combinar()
+	return true
 
 
 func _combinar() -> void:
 	for b in BOTONES:
-		var v: bool = _hw[b] or _teclado[b] or _raton[b]
+		var v: bool = _hw[b] or _teclado[b] or _raton[b] or _virtual[b]
 		if v != _estado[b]:
 			_estado[b] = v
 			boton.emit(b, v)

@@ -12,12 +12,42 @@ const RUTA_PROPIA := "user://parametros.json"
 const CARPETAS_ESCENARIOS := ["res://datos/escenarios", "user://escenarios"]
 
 var p: Dictionary = {}
+var modelos: Dictionary = {}      # datos/modelos.json: aeronaves
+var ambientes: Dictionary = {}    # datos/ambientes.json: puestos de tiro
 
 
 func _ready() -> void:
 	p = leer_json(RUTA_PARAMETROS)
 	if FileAccess.file_exists(RUTA_PROPIA):
 		_mezclar(p, leer_json(RUTA_PROPIA))
+	modelos = leer_json("res://datos/modelos.json")
+	ambientes = leer_json("res://datos/ambientes.json")
+
+
+## Los ambientes cuyo modelo esta en disco (y el campo abierto, que no
+## necesita ninguno): [[id, nombre], ...].
+func ambientes_disponibles() -> Array:
+	var r := []
+	for id in ambientes:
+		if str(id).begins_with("_"):
+			continue
+		var a: Dictionary = ambientes[id]
+		var archivo := str(a.get("archivo", ""))
+		if archivo == "" or ResourceLoader.exists(archivo) or FileAccess.file_exists(ProjectSettings.globalize_path(archivo)):
+			r.append([id, str(a.get("nombre", id))])
+	return r
+
+
+## El modelo de una aeronave: el que pide el escenario o el de su clase.
+func modelo_para(tipo: String, pedido: String) -> Dictionary:
+	var id := pedido
+	if id == "" or not modelos.has(id):
+		id = str(modelos.get("_por_defecto", {}).get(tipo, ""))
+	var m: Dictionary = modelos.get(id, {})
+	var archivo := str(m.get("archivo", ""))
+	if archivo == "" or not (ResourceLoader.exists(archivo) or FileAccess.file_exists(ProjectSettings.globalize_path(archivo))):
+		return {}
+	return m
 
 
 ## Un valor por su ruta con puntos: valor("buscador.campo_deg", 1.5).

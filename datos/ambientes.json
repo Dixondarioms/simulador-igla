@@ -1,0 +1,26 @@
+{
+  "_nota": "Puestos de tiro. 'archivo' vacio = solo terreno procedural. Los .glb van en ambientes/ (no estan en git). escala: para que los pinos midan ~20 m. puesto: 'auto' o [u, v] (fraccion del modelo). preferir: 'alto' o 'bajo' para el puesto automatico. excluir: prefijos de nodos a quitar.",
+  "campo": {
+    "nombre": "Campo abierto",
+    "archivo": ""
+  },
+  "cumbre": {
+    "nombre": "Cumbre rocosa con pinos",
+    "archivo": "res://ambientes/the_landscape_is_a_forest_in_the_mountains.glb",
+    "escala": 3.0,
+    "preferir": "alto"
+  },
+  "bosque": {
+    "nombre": "Borde del bosque",
+    "archivo": "res://ambientes/a_forest_3_with_a_road_at_night_for_game.glb",
+    "escala": 10.0,
+    "puesto": [0.72, 0.1]
+  },
+  "macizo": {
+    "nombre": "Pradera al pie del macizo",
+    "archivo": "res://ambientes/landscape_forest__mountains.glb",
+    "escala": 12.0,
+    "excluir": ["Sphere"],
+    "preferir": "bajo"
+  }
+}

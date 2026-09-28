@@ -14,13 +14,20 @@ const Reticula := preload("res://scripts/reticula.gd")
 const Hud := preload("res://scripts/hud.gd")
 const Lanzador := preload("res://scripts/lanzador.gd")
 const Blanco := preload("res://scripts/blanco.gd")
+const Cielo := preload("res://scripts/cielo.gd")
+const Ambiente := preload("res://scripts/ambiente.gd")
 
 var escenario: Dictionary = {}
 var operador := ""
+## Lo que el instructor elige en la consola y pisa al escenario:
+## {"clima", "hora", "ambiente", "panorama"}.
+var opciones: Dictionary = {}
 var tiempo := 0.0
 var finalizado := false
 
 var terreno
+var cielo
+var ambiente = null
 var sonidos
 var evaluacion
 var vista
@@ -35,14 +42,37 @@ var destellos: Array = []
 var _t_calma := -1.0
 
 
-func preparar(esc: Dictionary, op: String) -> void:
+func preparar(esc: Dictionary, op: String, opc: Dictionary = {}) -> void:
 	escenario = esc
 	operador = op
+	opciones = opc
 
 
 func _ready() -> void:
-	_ambiente()
+	cielo = Cielo.new()
+	add_child(cielo)
+	var hora_esc: Variant = escenario.get("hora", 12.0)
+	var hora := str(opciones.get("hora", ""))
+	if hora == "":
+		hora = str(hora_esc) if hora_esc is String else Cielo.hora_de_numero(float(hora_esc))
+	var clima := str(opciones.get("clima", escenario.get("clima", "despejado")))
+	cielo.construir(self, clima, hora, str(opciones.get("panorama", "")))
+
 	terreno = Terreno.new(int(escenario.get("semilla", 11)))
+	var id_amb := str(opciones.get("ambiente", escenario.get("ambiente", "campo")))
+	var datos_amb: Dictionary = Config.ambientes.get(id_amb, {})
+	if str(datos_amb.get("archivo", "")) != "":
+		var t0 := Time.get_ticks_msec()
+		var a := Ambiente.new()
+		if a.construir(datos_amb):
+			ambiente = a
+			add_child(a)
+			terreno.ambiente = a
+			terreno.radio_llano = maxf(300.0, a.radio + 150.0)
+			print("ambiente %s: %.0f x %.0f m, operador a %.0f m, cargado en %d ms" % [id_amb,
+					a.rect.size.x, a.rect.size.y, a.altura_puesto, Time.get_ticks_msec() - t0])
+		else:
+			a.free()
 	terreno.construir()
 	add_child(terreno)
 	terreno.poblar_arboles(self)
@@ -96,7 +126,7 @@ func _physics_process(_dt: float) -> void:
 		_t_calma = -1.0
 	elif _t_calma < 0.0:
 		_t_calma = tiempo
-	elif tiempo - _t_calma > 3.0:
+	elif tiempo - _t_calma > 6.0:
 		terminar(false)
 		return
 	if tiempo > float(escenario.get("duracion_max_s", 300.0)):
@@ -149,8 +179,19 @@ func destello(pos: Vector3) -> void:
 
 ## El estampido llega tarde y mas flojo cuanto mas lejos.
 func sonar_explosion(pos: Vector3) -> void:
-	var d: float = pos.distance_to(vista.origen())
-	sonidos.reproducir("explosion", d / 340.0, -4.0 - d / 400.0)
+	sonidos.explosion(pos.distance_to(vista.origen()))
+
+
+## Hacia donde se lleva el viento el humo (m/s).
+func viento() -> Vector3:
+	return Vector3(3.0, 0.0, 1.2)
+
+
+func descripcion_condiciones() -> String:
+	var t: String = cielo.descripcion()
+	if ambiente != null:
+		t += " - " + str(ambiente.nombre)
+	return t
 
 
 func terminar(abortado: bool) -> void:
@@ -167,6 +208,8 @@ func terminar(abortado: bool) -> void:
 		if abortado:
 			evaluacion.registrar("abortado", "")
 		r = evaluacion.resumen(abortado)
+		r["condiciones"] = descripcion_condiciones()
+		r["opciones"] = opciones
 		r["archivo_resultado"] = evaluacion.guardar(r)
 	terminado.emit(r)
 
@@ -213,39 +256,3 @@ func tecla(codigo: Key) -> bool:
 		_:
 			return false
 	return true
-
-
-func _ambiente() -> void:
-	var nublado := str(escenario.get("clima", "despejado")) == "nublado"
-	var cielo_mat := ProceduralSkyMaterial.new()
-	var horizonte := Color(0.70, 0.74, 0.78) if nublado else Color(0.66, 0.75, 0.86)
-	cielo_mat.sky_top_color = Color(0.45, 0.5, 0.56) if nublado else Color(0.22, 0.42, 0.74)
-	cielo_mat.sky_horizon_color = horizonte
-	cielo_mat.ground_horizon_color = horizonte
-	cielo_mat.ground_bottom_color = Color(0.2, 0.22, 0.18)
-	var cielo := Sky.new()
-	cielo.sky_material = cielo_mat
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = cielo
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.fog_enabled = true
-	env.fog_light_color = horizonte
-	env.fog_density = 0.00016 if nublado else 0.00008
-	env.fog_aerial_perspective = 0.5
-	env.fog_sky_affect = 0.0
-	env.glow_enabled = true
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-
-	var hora := float(escenario.get("hora", 11.0))
-	var elev := clampf(sin((hora - 6.0) / 12.0 * PI), 0.05, 1.0) * 65.0
-	var sol := DirectionalLight3D.new()
-	sol.rotation_degrees = Vector3(-elev, 180.0 - (hora - 12.0) * 15.0, 0.0)
-	sol.light_energy = lerpf(0.5, 1.15, elev / 65.0) * (0.6 if nublado else 1.0)
-	sol.light_color = Color(1.0, 0.82, 0.65).lerp(Color(1.0, 0.98, 0.94), elev / 65.0)
-	sol.shadow_enabled = true
-	sol.directional_shadow_max_distance = 400.0
-	add_child(sol)

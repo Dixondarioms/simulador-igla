@@ -7,6 +7,8 @@ extends Node
 ##   media - disparo sin captura, sin IFF, fuera de alcance, fuente agotada
 ##   grave - disparo contra una aeronave amiga: puntaje 0
 
+signal evento(e: Dictionary)
+
 var mundo
 var eventos: Array = []
 var errores: Array = []
@@ -32,6 +34,7 @@ func registrar(tipo: String, detalle: String = "", datos: Dictionary = {}) -> vo
 	var e := {"t": snappedf(mundo.tiempo, 0.01), "tipo": tipo, "detalle": detalle}
 	e.merge(datos)
 	eventos.append(e)
+	evento.emit(e)
 	print("[%7.2f] %-18s %s %s" % [mundo.tiempo, tipo, detalle, JSON.stringify(datos) if not datos.is_empty() else ""])
 
 

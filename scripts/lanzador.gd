@@ -195,8 +195,16 @@ func _lanzar(obj) -> void:
 	elif d < Config.num("alcance.min_m", 500.0):
 		mundo.evaluacion.error("demasiado_cerca", "Disparo demasiado cerca (%d m)" % int(d), "media")
 
+	# Sobreelevacion: el misil sale un poco por encima de la linea de mira,
+	# como indican las marcas de la mira real, para no caer en la eyeccion
+	# ni rozar una loma cercana. El guiado lo corrige despues.
+	var elev := deg_to_rad(Config.num("misil.sobreelevacion_deg", 2.0))
+	var eje := dir.cross(Vector3.UP).normalized()
+	var salida := dir.rotated(eje, -elev) if eje.length() > 0.5 else dir
+	if salida.y < dir.y:
+		salida = dir.rotated(eje, elev)
 	var m := Misil.new()
-	m.lanzar(mundo, origen + dir * 0.5 + Vector3(0, -0.15, 0), dir, obj)
+	m.lanzar(mundo, origen + dir * 0.5 + Vector3(0, -0.15, 0), salida, obj)
 	mundo.agregar_misil(m)
 	lanzados += 1
 	misiles_restantes -= 1

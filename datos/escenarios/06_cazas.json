@@ -1,0 +1,31 @@
+{
+  "nombre": "Cazas: F-16 propio y Su-33 enemigo",
+  "descripcion": "Desde la cumbre. Un F-16 propio patrulla al norte; poco despues entra un Su-33 enemigo a baja altura desde el noroeste, suelta bengalas si se le dispara. Identificar con el IFF antes de disparar.",
+  "hora": "tarde",
+  "clima": "poco_nuboso",
+  "ambiente": "cumbre",
+  "misiles": 2,
+  "duracion_max_s": 200,
+  "vista_inicial": { "yaw": -10, "pitch": 4 },
+  "blancos": [
+    {
+      "nombre": "F-16 propio",
+      "tipo": "avion",
+      "modelo": "f16",
+      "amigo": true,
+      "velocidad_mps": 230,
+      "retardo_s": 3,
+      "ruta": [[9000, 7000, 900], [3000, 4500, 700], [-3000, 4500, 700], [-9000, 7000, 900]]
+    },
+    {
+      "nombre": "Su-33",
+      "tipo": "avion",
+      "modelo": "su33",
+      "amigo": false,
+      "velocidad_mps": 210,
+      "retardo_s": 30,
+      "bengalas": 4,
+      "ruta": [[-9000, 8000, 350], [-3500, 3500, 220], [-500, 1800, 200], [3000, 1600, 250], [10000, 3500, 500]]
+    }
+  ]
+}

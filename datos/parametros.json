@@ -29,6 +29,7 @@
 
   "misil": {
     "velocidad_eyeccion_mps": 28,
+    "sobreelevacion_deg": 2.0,
     "encendido_s": 0.3,
     "motor_s": 2.0,
     "sustentador_s": 6.0,
@@ -60,6 +61,12 @@
 
   "recarga_s": 8,
 
+  "sonido": {
+    "_nota": "retardo_realista: la explosion se oye distancia/340 s despues de verse (a 3 km, 9 s). En false suena al instante.",
+    "retardo_realista": true,
+    "volumen_explosion_db": 0
+  },
+
   "vista": {
     "fov_defecto_deg": 45,
     "suavizado_s": 0.06,
@@ -87,8 +94,9 @@
   },
 
   "hud": {
+    "_nota": "Lo que se dibuja sobre la PROYECCION. El instructor lo ve todo en la consola; con un solo monitor se puede activar aqui (o F1).",
     "visible_al_inicio": false,
-    "avisos_siempre": true,
-    "pip_misil": true
+    "avisos_siempre": false,
+    "pip_misil": false
   }
 }

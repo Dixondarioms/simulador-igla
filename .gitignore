@@ -3,3 +3,13 @@
 __pycache__/
 *.pyc
 venv/
+# Modelos, ambientes, cielos y sonidos descargados: pesan y no son nuestros
+# (cada uno con su licencia). Se copian a mano; ver README.
+modelos/*
+!modelos/.gitkeep
+ambientes/*
+!ambientes/.gitkeep
+cielos/*
+!cielos/.gitkeep
+sonidos/*
+!sonidos/.gitkeep

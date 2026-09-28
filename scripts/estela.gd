@@ -23,19 +23,22 @@ var _t := 0.0
 var _im := ImmediateMesh.new()
 
 const Efectos := preload("res://scripts/efectos.gd")
+const CAPA := 2
 
 
 func _ready() -> void:
 	top_level = true
 	mesh = _im
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_texture = Efectos.textura_banda()
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/estela.gdshader")
+	m.set_shader_parameter("banda", Efectos.textura_banda())
 	material_override = m
+	# Los vertices se abren en la GPU: la caja de la malla queda chica.
+	extra_cull_margin = 60.0
+	# Capa propia: el telescopio de la consola no las dibuja (mira desde el
+	# puesto a lo largo de la estela y el humo cercano le llenaria la imagen).
+	layers = CAPA
 
 
 func agregar(p: Vector3) -> void:
@@ -72,26 +75,21 @@ func _dibujar() -> void:
 		edad.append(0.0)
 	if pos.size() < 2:
 		return
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	var ojo := cam.global_position
-	# Cerca de la camara la cinta no puede ser mas ancha que un par de grados:
-	# el humo del disparo, a un metro del operador, taparia media pantalla.
+	# Cada punto va dos veces; el shader (shaders/estela.gdshader) los abre
+	# hacia los costados mirando a la camara que dibuja.
 	_im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in pos.size():
 		var a := pos[maxi(i - 1, 0)]
 		var b := pos[mini(i + 1, pos.size() - 1)]
 		var tangente := (b - a).normalized()
-		var lado := tangente.cross(ojo - pos[i]).normalized()
 		var k := clampf(edad[i] / vida, 0.0, 1.0)
-		var w := minf(lerpf(ancho0, ancho1, sqrt(k)), ojo.distance_to(pos[i]) * 0.03)
+		var w := lerpf(ancho0, ancho1, sqrt(k))
 		var c := color
 		c.a *= pow(1.0 - k, 1.5)
-		_im.surface_set_color(c)
-		_im.surface_set_uv(Vector2(0, 0))
-		_im.surface_add_vertex(pos[i] - lado * w)
-		_im.surface_set_color(c)
-		_im.surface_set_uv(Vector2(1, 0))
-		_im.surface_add_vertex(pos[i] + lado * w)
+		for lado in [0.0, 1.0]:
+			_im.surface_set_color(c)
+			_im.surface_set_normal(tangente)
+			_im.surface_set_uv(Vector2(lado, 0))
+			_im.surface_set_uv2(Vector2(w, 0))
+			_im.surface_add_vertex(pos[i])
 	_im.surface_end()

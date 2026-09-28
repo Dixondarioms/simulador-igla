@@ -1,68 +1,83 @@
 extends Node
-## Menu -> ejercicio -> resultados.
+## Arranque del simulador: dos ventanas.
+##
+##  - Esta ventana es la PROYECCION: la escena 3D que ve el operador, sin
+##    nada del instructor encima. Entre ejercicios muestra "en espera".
+##  - La CONSOLA del instructor (consola.gd) es otra ventana del sistema, en
+##    otro monitor: menu, estado del lanzador, radar, camaras y resultados.
+##
+## En que monitor va cada una se elige en el menu de la consola y se guarda
+## en user://puesto.json. Con un solo monitor, la consola queda como ventana
+## encima de la proyeccion.
 ##
 ## Linea de ordenes (despues de "--"):
 ##   --escenario=01            empieza directo el escenario cuyo archivo
 ##                             empieza asi (o se llama asi)
 ##   --operador=Nombre
+##   --clima=nublado --hora=atardecer --ambiente=cumbre --panorama=x.jpg
 ##   --autoprueba              el piloto automatico hace la secuencia
 ##   --salir-al-terminar       cierra al acabar e imprime el resumen
-##   --captura=ruta.png --captura-t=8   guarda una imagen a los 8 s
-##   --pantalla=1 --completa   monitor (proyector) y pantalla completa
+##   --captura=ruta.png --captura-t=8   guarda la proyeccion a los 8 s
+##   --captura-consola=ruta.png         y la consola
+##   --pantalla=1 --completa   monitor de la proyeccion y pantalla completa
 ##   --calibrar                empieza directo la calibracion del facsimil
 
 const MundoEscena := preload("res://escenas/mundo.tscn")
 const Piloto := preload("res://scripts/piloto.gd")
+const Consola := preload("res://scripts/consola.gd")
+const RUTA_PUESTO := "user://puesto.json"
 
 var _args := {}
 var _escenarios: Array = []
 var _mundo = null
-var _ultimo: Dictionary = {}
+var _consola
+var _espera: CanvasLayer
+var _puesto := {}
+var _ultimo_esc: Dictionary = {}
+var _ultimas_opc: Dictionary = {}
 var _operador := ""
-var _capa: CanvasLayer
-var _ui: Control
-var _lista: ItemList
-var _nombre: LineEdit
-var _descripcion: Label
-var _estado: Label
+var _demostracion := false
 
 
 func _ready() -> void:
 	_leer_args()
 	_escenarios = Config.escenarios()
-	_capa = CanvasLayer.new()
-	_capa.layer = 10
-	add_child(_capa)
-	if _args.has("pantalla"):
-		var w := get_window()
-		w.mode = Window.MODE_WINDOWED
-		w.current_screen = int(_args["pantalla"])
-	if _args.has("completa"):
-		get_window().mode = Window.MODE_FULLSCREEN
+	_puesto = _cargar_puesto()
+	_espera = _pantalla_espera()
+	_consola = Consola.new()
+	add_child(_consola)
+	_consola.iniciar.connect(_iniciar)
+	_consola.calibrar.connect(_calibrar)
+	_consola.pantallas_cambiadas.connect(_cambiar_pantallas)
+	_consola.repetir.connect(func(): _iniciar(_ultimo_esc, _ultimas_opc, _operador, _demostracion))
+	_consola.salir.connect(func(): get_tree().quit())
+	_colocar_ventanas()
+
 	_operador = str(_args.get("operador", ""))
+	for k in ["clima", "hora", "ambiente", "panorama"]:
+		if _args.has(k):
+			_ultimas_opc[k] = _args[k]
 	if _args.has("calibrar"):
-		_calibrar()
+		_calibrar(_ultimas_opc)
 	elif _args.has("escenario"):
 		var esc := _buscar(str(_args["escenario"]))
 		if esc.is_empty():
 			printerr("no hay escenario '%s'" % _args["escenario"])
 			get_tree().quit(2)
 			return
-		_iniciar(esc)
+		_iniciar(esc, _ultimas_opc, _operador, _args.has("autoprueba"))
 	else:
 		_menu()
-		if _args.has("captura"):
-			_capturar(str(_args["captura"]), float(_args.get("captura-t", "2")))
-
-
-func _process(_dt: float) -> void:
-	if _estado != null and is_instance_valid(_estado):
-		if Entrada.imu_activa():
-			_estado.text = "Facsimil conectado: IMU a %.0f Hz" % Entrada.frecuencia_imu
-		elif Entrada.hardware_conectado():
-			_estado.text = "Facsimil conectado, pero sin datos de la IMU"
-		else:
-			_estado.text = "Facsimil no detectado: se usan raton y teclado"
+	if _args.has("captura"):
+		_capturar(get_viewport(), str(_args["captura"]), float(_args.get("captura-t", "8")))
+	if _args.has("captura-consola"):
+		_capturar(_consola, str(_args["captura-consola"]), float(_args.get("captura-t", "8")))
+	if _args.has("captura-serie"):
+		# --captura-serie=carpeta/base --captura-tiempos=78.5,80,84
+		for t in str(_args.get("captura-tiempos", "")).split(",", false):
+			var base := str(_args["captura-serie"])
+			_capturar(get_viewport(), "%s_%s_proy.png" % [base, t], float(t))
+			_capturar(_consola, "%s_%s_cons.png" % [base, t], float(t))
 
 
 func _unhandled_input(evento: InputEvent) -> void:
@@ -86,36 +101,113 @@ func _buscar(clave: String) -> Dictionary:
 	return {}
 
 
-# --------------------------------------------------------------- ejercicio ---
+# ------------------------------------------------------------- pantallas ---
 
-func _iniciar(esc: Dictionary) -> void:
-	_limpiar_ui()
-	_ultimo = esc
+## Por defecto, con dos o mas monitores: la consola en el principal y la
+## proyeccion en el primero que no lo sea (suele ser el proyector).
+func _cargar_puesto() -> Dictionary:
+	var n := maxi(DisplayServer.get_screen_count(), 1)
+	var principal := DisplayServer.get_primary_screen()
+	var otro := principal
+	for i in n:
+		if i != principal:
+			otro = i
+			break
+	var p := {"proyeccion": otro, "consola": principal, "completa": n > 1}
+	if FileAccess.file_exists(RUTA_PUESTO):
+		var guardado := Config.leer_json(RUTA_PUESTO)
+		for k in guardado:
+			p[k] = guardado[k]
+	return p
+
+
+func _cambiar_pantallas(proyeccion: int, consola: int, completa: bool) -> void:
+	_puesto = {"proyeccion": proyeccion, "consola": consola, "completa": completa}
+	var f := FileAccess.open(RUTA_PUESTO, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(_puesto, "  "))
+	_colocar_ventanas()
+
+
+func _colocar_ventanas() -> void:
+	var n := maxi(DisplayServer.get_screen_count(), 1)
+	var pp := clampi(int(_puesto.get("proyeccion", 0)), 0, n - 1)
+	var pc := clampi(int(_puesto.get("consola", 0)), 0, n - 1)
+	if _args.has("pantalla"):
+		pp = clampi(int(_args["pantalla"]), 0, n - 1)
+	var w := get_window()
+	w.mode = Window.MODE_WINDOWED
+	w.current_screen = pp
+	if (bool(_puesto.get("completa", false)) and pp != pc) or _args.has("completa"):
+		w.mode = Window.MODE_FULLSCREEN
+	_consola.mode = Window.MODE_WINDOWED
+	_consola.current_screen = pc
+	if pc != pp:
+		_consola.mode = Window.MODE_MAXIMIZED
+	else:
+		# Un solo monitor: la consola como ventana, corrida para que se vea
+		# tambien la proyeccion.
+		var area := DisplayServer.screen_get_usable_rect(pc)
+		_consola.size = Vector2i(mini(1400, area.size.x - 60), mini(820, area.size.y - 60))
+		_consola.position = area.position + Vector2i(40, 40)
+	print("proyeccion en el monitor %d, consola en el %d (de %d)" % [pp + 1, pc + 1, n])
+
+
+## Lo que muestra la proyeccion cuando no hay ejercicio.
+func _pantalla_espera() -> CanvasLayer:
+	var capa := CanvasLayer.new()
+	capa.layer = 20
+	add_child(capa)
+	var fondo := ColorRect.new()
+	fondo.color = Color(0.03, 0.04, 0.035)
+	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	capa.add_child(fondo)
+	var t := Label.new()
+	t.text = "SIMULADOR IGLA\n\nEn espera: el instructor prepara el ejercicio en la consola"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 30)
+	t.add_theme_color_override("font_color", Color(0.45, 0.6, 0.48))
+	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	capa.add_child(t)
+	return capa
+
+
+# ------------------------------------------------------------- ejercicio ---
+
+func _menu() -> void:
+	_consola.mostrar_menu(_escenarios, _ultimas_opc, _operador, _puesto)
+
+
+func _iniciar(esc: Dictionary, opciones: Dictionary, operador: String, demostracion: bool) -> void:
+	if _mundo != null:
+		return
+	_ultimo_esc = esc
+	_ultimas_opc = opciones
+	_operador = operador
+	_demostracion = demostracion
+	_espera.visible = false
 	_mundo = MundoEscena.instantiate()
-	_mundo.preparar(esc, _operador)
+	_mundo.preparar(esc, operador, opciones)
 	_mundo.terminado.connect(_al_terminar)
 	add_child(_mundo)
-	if _args.has("autoprueba"):
+	if demostracion or _args.has("autoprueba"):
 		var p := Piloto.new()
 		p.mundo = _mundo
 		_mundo.add_child(p)
-	if _args.has("captura"):
-		_capturar(str(_args["captura"]), float(_args.get("captura-t", "8")))
+	_consola.mostrar_ejercicio(_mundo)
 
 
-func _capturar(ruta: String, t: float) -> void:
-	await get_tree().create_timer(t).timeout
-	await RenderingServer.frame_post_draw
-	var img := get_viewport().get_texture().get_image()
-	if img != null:
-		img.save_png(ruta)
-		print("captura guardada en ", ruta)
+func _calibrar(opciones: Dictionary) -> void:
+	_iniciar({"nombre": "Calibracion", "archivo": "calibracion", "calibrar": true, "blancos": []},
+			opciones, _operador, false)
 
 
 func _al_terminar(r: Dictionary) -> void:
 	if _mundo != null:
 		_mundo.queue_free()
 		_mundo = null
+	_espera.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if r.get("calibracion", false):
 		_menu()
@@ -130,168 +222,13 @@ func _al_terminar(r: Dictionary) -> void:
 			await get_tree().process_frame
 		get_tree().quit(0)
 		return
-	_resultados(r)
+	_consola.mostrar_resultados(r)
 
 
-# ---------------------------------------------------------------------- ui ---
-
-func _limpiar_ui() -> void:
-	if _ui != null and is_instance_valid(_ui):
-		_ui.queue_free()
-	_ui = null
-	_estado = null
-
-
-func _marco(titulo: String) -> VBoxContainer:
-	_limpiar_ui()
-	_ui = Control.new()
-	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_capa.add_child(_ui)
-	var fondo := ColorRect.new()
-	fondo.color = Color(0.07, 0.09, 0.08)
-	fondo.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_ui.add_child(fondo)
-	var centro := CenterContainer.new()
-	centro.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_ui.add_child(centro)
-	var panel := PanelContainer.new()
-	var caja := StyleBoxFlat.new()
-	caja.bg_color = Color(0.13, 0.16, 0.14)
-	caja.set_content_margin_all(24)
-	caja.set_corner_radius_all(6)
-	panel.add_theme_stylebox_override("panel", caja)
-	centro.add_child(panel)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
-	panel.add_child(vb)
-	var t := Label.new()
-	t.text = titulo
-	t.add_theme_font_size_override("font_size", 30)
-	vb.add_child(t)
-	return vb
-
-
-func _boton(texto: String, accion: Callable) -> Button:
-	var b := Button.new()
-	b.text = texto
-	b.custom_minimum_size = Vector2(170, 40)
-	b.pressed.connect(accion)
-	return b
-
-
-func _menu() -> void:
-	var vb := _marco("Simulador Igla - entrenamiento del operador")
-	var fila := HBoxContainer.new()
-	fila.add_theme_constant_override("separation", 24)
-	vb.add_child(fila)
-
-	var izq := VBoxContainer.new()
-	fila.add_child(izq)
-	izq.add_child(_etiqueta("Operador"))
-	_nombre = LineEdit.new()
-	_nombre.text = _operador
-	_nombre.placeholder_text = "Nombre y grado"
-	izq.add_child(_nombre)
-	izq.add_child(_etiqueta("Escenario"))
-	_lista = ItemList.new()
-	_lista.custom_minimum_size = Vector2(460, 220)
-	for e in _escenarios:
-		_lista.add_item(str(e.get("nombre", e["archivo"])))
-	_lista.item_selected.connect(_al_elegir)
-	_lista.item_activated.connect(func(_i): _empezar())
-	izq.add_child(_lista)
-	_descripcion = Label.new()
-	_descripcion.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_descripcion.custom_minimum_size = Vector2(460, 70)
-	izq.add_child(_descripcion)
-
-	var der := Label.new()
-	der.text = "Secuencia\n 1. Retirar la tapa\n 2. Activar la fuente (BCU)\n 3. Detectar y encarar\n 4. Interrogar IFF\n 5. Gatillo 1a etapa: captura\n 6. Gatillo a fondo: disparo\n\nSin facsimil\n raton   apuntar\n T  tapa     B  fuente\n F  IFF      N  selector\n der./Espacio  gatillo 1a\n izq./Intro    gatillo 2a\n\nInstructor\n F1 panel  M vista  P pausa\n C calibrar  X recentrar\n Esc terminar  F11 pantalla"
-	der.add_theme_color_override("font_color", Color(0.75, 0.8, 0.75))
-	fila.add_child(der)
-
-	var botones := HBoxContainer.new()
-	botones.add_theme_constant_override("separation", 10)
-	vb.add_child(botones)
-	botones.add_child(_boton("Iniciar", _empezar))
-	botones.add_child(_boton("Calibrar facsimil", _calibrar))
-	botones.add_child(_boton("Pantalla completa", func():
-		get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN))
-	botones.add_child(_boton("Salir", get_tree().quit))
-	_estado = _etiqueta("")
-	vb.add_child(_estado)
-	if not _escenarios.is_empty():
-		var i := maxi(_escenarios.find(_ultimo), 0)
-		_lista.select(i)
-		_al_elegir(i)
-
-
-func _etiqueta(texto: String) -> Label:
-	var l := Label.new()
-	l.text = texto
-	return l
-
-
-func _al_elegir(i: int) -> void:
-	_descripcion.text = str(_escenarios[i].get("descripcion", ""))
-
-
-func _empezar() -> void:
-	if _lista == null or not is_instance_valid(_lista):
-		return
-	var sel := _lista.get_selected_items()
-	if sel.is_empty():
-		return
-	_operador = _nombre.text.strip_edges()
-	_iniciar(_escenarios[sel[0]])
-
-
-func _calibrar() -> void:
-	if _nombre != null and is_instance_valid(_nombre):
-		_operador = _nombre.text.strip_edges()
-	_iniciar({"nombre": "Calibracion", "archivo": "calibracion", "calibrar": true, "blancos": []})
-
-
-func _resultados(r: Dictionary) -> void:
-	var vb := _marco("Resultado")
-	var texto := RichTextLabel.new()
-	texto.bbcode_enabled = true
-	texto.fit_content = true
-	texto.custom_minimum_size = Vector2(760, 0)
-	texto.text = _texto_resultado(r)
-	vb.add_child(texto)
-	var botones := HBoxContainer.new()
-	botones.add_theme_constant_override("separation", 10)
-	vb.add_child(botones)
-	botones.add_child(_boton("Repetir", func(): _iniciar(_ultimo)))
-	botones.add_child(_boton("Menu", _menu))
-	botones.add_child(_boton("Salir", get_tree().quit))
-
-
-func _texto_resultado(r: Dictionary) -> String:
-	var s := PackedStringArray()
-	var color := "#6f6" if r["aprobado"] else "#f66"
-	s.append("[b]%s[/b]   operador: %s" % [r["escenario"], r["operador"] if r["operador"] != "" else "-"])
-	s.append("[font_size=26][color=%s]%d / 100  %s[/color][/font_size]%s" % [color, r["puntaje"],
-			"APROBADO" if r["aprobado"] else "NO APROBADO", "  (terminado antes de tiempo)" if r["abortado"] else ""])
-	s.append("Lanzamientos %d - impactos %d - fuentes usadas %d - duracion %.0f s%s" % [r["lanzamientos"], r["impactos"],
-			r["fuentes_usadas"], r["duracion_s"],
-			"" if r["tiempo_reaccion_s"] == null else " - reaccion %.1f s" % r["tiempo_reaccion_s"]])
-	s.append("")
-	s.append("[b]Aeronaves[/b]")
-	for b in r["blancos"]:
-		var det := "no detectada" if b["deteccion_s"] == null else "detectada a los %.1f s" % b["deteccion_s"]
-		var res: String = "salio del area" if b["amigo"] and b["resultado"] == "escapado" else b["resultado"]
-		s.append("  - %s (%s): [b]%s[/b], %s, IFF %s" % [b["nombre"], "amigo" if b["amigo"] else "enemigo",
-				res, det, str(b["iff"]).replace("_", " ")])
-	s.append("")
-	if r["errores"].is_empty():
-		s.append("[color=#6f6]Sin errores de procedimiento[/color]")
-	else:
-		s.append("[b]Errores[/b]")
-		for e in r["errores"]:
-			s.append("  - [%s] %s  (t = %.1f s)" % [e["gravedad"], e["texto"], e["t"]])
-	if str(r.get("archivo_resultado", "")) != "":
-		s.append("")
-		s.append("[color=#999]Guardado en %s[/color]" % r["archivo_resultado"])
-	return "\n".join(s)
+func _capturar(vp: Viewport, ruta: String, t: float) -> void:
+	await get_tree().create_timer(t).timeout
+	await RenderingServer.frame_post_draw
+	var img := vp.get_texture().get_image()
+	if img != null:
+		img.save_png(ruta)
+		print("captura guardada en ", ruta)

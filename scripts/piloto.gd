@@ -63,9 +63,16 @@ func _correr() -> void:
 			continue
 		await _pulsar("iff")
 		await _esperar(Config.num("iff.respuesta_s", 1.2) + 0.3)
+		if not _vale(b):
+			continue
 		if l.ultimo_iff.get("blanco") == b and l.ultimo_iff.get("respuesta") == "amigo":
 			_descartados.append(b)
 			continue
+		# La fuente pudo agotarse mientras se esperaba (o se descarto un amigo).
+		if not l.bcu_activa:
+			await _pulsar("bcu")
+		while not mundo.finalizado and _vale(b) and not l.bcu_lista:
+			await _esperar(0.2)
 		Entrada.simular("g1", true)
 		var limite: float = mundo.tiempo + 8.0
 		while not mundo.finalizado and _vale(b) and l.buscador.capturado == null and mundo.tiempo < limite:

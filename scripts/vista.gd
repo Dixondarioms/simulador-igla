@@ -57,7 +57,6 @@ func iniciar(m) -> void:
 	_mira_pitch = cam_pitch
 	_cargar_cal()
 	Entrada.boton.connect(_boton)
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	_actualizar(0.0)
 
 
@@ -186,7 +185,7 @@ func alternar_modo() -> void:
 	else:
 		cam_yaw = _mira_yaw
 		cam_pitch = _mira_pitch
-		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if fuente == "raton":
 			camara.get_viewport().warp_mouse(camara.get_viewport().get_visible_rect().size * 0.5)
 	mundo.hud.aviso("Vista: " + ("mira (la camara sigue al tubo)" if modo_mira else "pantalla"), "info")

@@ -1,0 +1,20 @@
+{
+  "nombre": "Noche: helicoptero sobre el bosque",
+  "descripcion": "De noche, desde el claro del bosque. Un helicoptero enemigo cruza de este a oeste: a simple vista solo se ven sus luces de navegacion. Apoyarse en el radar para saber hacia donde mirar.",
+  "hora": "noche",
+  "clima": "poco_nuboso",
+  "ambiente": "bosque",
+  "misiles": 2,
+  "duracion_max_s": 360,
+  "vista_inicial": { "yaw": 40, "pitch": 3 },
+  "blancos": [
+    {
+      "nombre": "Helicoptero 1",
+      "tipo": "helicoptero",
+      "amigo": false,
+      "velocidad_mps": 55,
+      "retardo_s": 3,
+      "ruta": [[6500, 4500, 180], [2500, 2800, 140], [0, 2200, 120], [-2500, 2600, 140], [-7000, 4000, 200]]
+    }
+  ]
+}

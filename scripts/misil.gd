@@ -216,7 +216,7 @@ func _terminar(resultado: String, blanco) -> void:
 	_estela.emitiendo = false
 	if resultado != "impacto" and enganado:
 		resultado = "enganado"
-	Efectos.explosion(mundo, global_position, 4.0)
+	Efectos.explosion_aire(mundo, global_position, 1.0 if resultado == "impacto" else 0.7, mundo.viento())
 	mundo.destello(global_position)
 	mundo.sonar_explosion(global_position)
 	if resultado == "impacto" and blanco != null:

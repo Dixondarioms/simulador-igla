@@ -15,7 +15,15 @@ var mundo
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Sobre la proyeccion el cursor del raton no se ve (la reticula hace de
+	# cursor). No se puede ocultar con Input.mouse_mode: eso lo esconderia
+	# tambien en la consola. Se usa un cursor transparente para la forma
+	# "cruz", que solo usa esta capa.
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	mouse_default_cursor_shape = Control.CURSOR_CROSS
+	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	Input.set_custom_mouse_cursor(ImageTexture.create_from_image(img), Input.CURSOR_CROSS)
 
 
 func _process(_dt: float) -> void:
@@ -63,6 +71,15 @@ func _mira() -> void:
 func _lejanos() -> void:
 	var cam: Camera3D = mundo.vista.camara
 	var minimo := Config.num("vista.tamano_minimo_px", 3.0)
+	if mundo.cielo != null and mundo.cielo.es_noche:
+		# De noche solo se ven las luces de navegacion y el escape.
+		for b in mundo.blancos:
+			if not b.activo or b.terminado:
+				continue
+			for l in b.luces_visibles():
+				if not cam.is_position_behind(l[0]):
+					draw_circle(cam.unproject_position(l[0]), 1.7, l[1])
+		return
 	for b in mundo.blancos:
 		if not b.activo or b.terminado:
 			continue

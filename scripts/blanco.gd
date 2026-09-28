@@ -12,6 +12,7 @@ signal termino(blanco: Node3D, motivo: String)
 const Estela := preload("res://scripts/estela.gd")
 const Bengala := preload("res://scripts/bengala.gd")
 const Efectos := preload("res://scripts/efectos.gd")
+const Modelos := preload("res://scripts/modelos.gd")
 
 var mundo
 var nombre := ""
@@ -22,6 +23,8 @@ var retardo_s := 0.0
 var firma_base := 0.7
 var aspecto_frente := 0.5
 var longitud := 17.0
+var envergadura := 12.0
+var modelo := ""               # id en datos/modelos.json ("" = hecho con piezas)
 var bengalas_restantes := 0
 
 var velocidad := Vector3.ZERO
@@ -44,6 +47,8 @@ var _rotores: Array = []     # [nodo, eje, rad/s]
 var _caida := Vector3.ZERO
 var _giro_caida := Vector3.ZERO
 var _humo = null
+var _cuerpo: Node3D
+var _luces: Array = []       # [nodo, fase] de las luces de navegacion
 
 
 func configurar(d: Dictionary, m, indice: int) -> void:
@@ -69,7 +74,8 @@ func configurar(d: Dictionary, m, indice: int) -> void:
 		_curva.add_point(puntos[i], -tangente, tangente)
 	_curva.bake_interval = 5.0
 	visible = false
-	_construir_modelo()
+	_construir_modelo(str(d.get("modelo", "")))
+	_luces_navegacion()
 	if not puntos.is_empty():
 		position = puntos[0]
 
@@ -114,11 +120,14 @@ func impactado() -> void:
 	_caida = velocidad
 	_giro_caida = Vector3(randf_range(-1, 1), randf_range(-2, 2), randf_range(-1, 1))
 	_humo = Estela.new()
-	_humo.color = Color(0.12, 0.12, 0.12, 0.8)
-	_humo.vida = 12.0
-	_humo.ancho0 = 2.0
-	_humo.ancho1 = 16.0
+	_humo.color = Color(0.08, 0.08, 0.08, 0.85)
+	_humo.vida = 14.0
+	_humo.ancho0 = 3.0
+	_humo.ancho1 = 22.0
 	mundo.add_child.call_deferred(_humo)
+	var k := longitud / 17.0
+	Efectos.fuego_adherido(self, k)
+	Efectos.restos(mundo, global_position, velocidad, 12, mundo.terreno.altura)
 	termino.emit(self, "derribado")
 
 
@@ -149,6 +158,7 @@ func _volar(dt: float) -> void:
 		basis = basis.orthonormalized().slerp(nueva, minf(1.0, dt * 3.0))
 	for r in _rotores:
 		(r[0] as Node3D).rotate_object_local(r[1], r[2] * dt)
+	_parpadear()
 	if amenazado and bengalas_restantes > 0:
 		_t_amenaza += dt
 		if _t_amenaza >= Config.num("blancos.reaccion_bengalas_s", 1.5) and mundo.tiempo >= _proxima_bengala:
@@ -173,12 +183,19 @@ func _caer(dt: float) -> void:
 		_humo.agregar(global_position)
 	if position.y <= mundo.terreno.altura(position.x, position.z):
 		position.y = mundo.terreno.altura(position.x, position.z)
-		Efectos.explosion(mundo, global_position, 14.0)
+		Efectos.explosion_tierra(mundo, global_position, longitud / 15.0)
 		mundo.sonar_explosion(global_position)
 		if _humo != null and is_instance_valid(_humo):
 			_humo.emitiendo = false
 		terminado = true
-		visible = false
+		_cuerpo.visible = false
+		for n in get_children():
+			if n is GPUParticles3D:
+				(n as GPUParticles3D).emitting = false
+			elif n is OmniLight3D:
+				n.queue_free()
+		for l in _luces:
+			(l[0] as Node3D).visible = false
 
 
 func _terminar(por: String) -> void:
@@ -198,20 +215,65 @@ func _punto(s: float) -> Vector3:
 # Si hay un modelos/<tipo>.glb se usa ese (mirando a -Z, en metros). Si no,
 # se arma uno con piezas simples: a 2 km lo que importa es la silueta.
 
-func _construir_modelo() -> void:
+func _construir_modelo(pedido: String) -> void:
 	var cuerpo: Node3D = null
-	var ruta := "res://modelos/%s.glb" % tipo
-	if FileAccess.file_exists(ruta):
-		var doc := GLTFDocument.new()
-		var estado := GLTFState.new()
-		if doc.append_from_file(ProjectSettings.globalize_path(ruta), estado) == OK:
-			cuerpo = doc.generate_scene(estado) as Node3D
-			if cuerpo != null:
-				cuerpo.scale = Vector3.ONE * Config.num("modelos.%s.escala" % tipo, 1.0)
-				cuerpo.rotation_degrees.y = Config.num("modelos.%s.giro_deg" % tipo, 0.0)
+	var m := Config.modelo_para(tipo, pedido)
+	if not m.is_empty():
+		cuerpo = Modelos.aeronave(str(m["archivo"]), float(m.get("giro_deg", 0.0)), float(m.get("longitud_m", longitud)))
+		if cuerpo != null:
+			longitud = float(m.get("longitud_m", longitud))
+			envergadura = float(cuerpo.get_meta("envergadura", longitud * 0.7))
+			modelo = str(m.get("nombre", pedido))
 	if cuerpo == null:
 		cuerpo = _avion() if tipo == "avion" else _helicoptero()
+		envergadura = 13.0 if tipo == "avion" else 15.0
+	_cuerpo = cuerpo
 	add_child(cuerpo)
+
+
+## Luz roja en la punta del ala izquierda, verde en la derecha y un destello
+## blanco en la cola. De dia no se ven; de noche es lo unico que se ve (la
+## reticula las dibuja como puntos cuando estan lejos).
+func _luces_navegacion() -> void:
+	var puntos := [
+		[Vector3(-envergadura * 0.5, 0.0, 0.0), Color(1.0, 0.1, 0.1), 0.0, false],
+		[Vector3(envergadura * 0.5, 0.0, 0.0), Color(0.1, 1.0, 0.2), 0.0, false],
+		[Vector3(0.0, 1.0, longitud * 0.5), Color(1.0, 1.0, 1.0), randf(), true],
+	]
+	var esfera := SphereMesh.new()
+	esfera.radius = 0.35
+	esfera.height = 0.7
+	for p in puntos:
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = p[1]
+		var mi := MeshInstance3D.new()
+		mi.mesh = esfera
+		mi.material_override = mat
+		mi.position = p[0]
+		mi.set_meta("color", p[1])
+		mi.set_meta("destello", p[3])
+		add_child(mi)
+		_luces.append([mi, p[2]])
+
+
+func _parpadear() -> void:
+	for l in _luces:
+		var mi := l[0] as MeshInstance3D
+		if mi.get_meta("destello"):
+			mi.visible = fmod(mundo.tiempo + float(l[1]), 1.2) < 0.08
+
+
+## Las luces que se ven desde lejos, para dibujarlas en la reticula de noche.
+func luces_visibles() -> Array:
+	var r := []
+	if not vivo or terminado:
+		return r
+	for l in _luces:
+		var mi := l[0] as MeshInstance3D
+		if mi.visible:
+			r.append([mi.global_position, mi.get_meta("color")])
+	return r
 
 
 func _material(c: Color, brillo: bool = false) -> StandardMaterial3D:

@@ -19,6 +19,14 @@ if "%EXE%"=="" (
   exit /b 1
 )
 
+rem La primera vez, Godot importa modelos y ambientes (tarda un minuto).
+rem Si despues se agregan modelos nuevos, correr importar_modelos.bat (sin
+rem importar tambien funcionan, pero cargan mas lento).
+if not exist ".godot\imported" (
+  echo Preparando modelos por primera vez, espere...
+  "%EXE%" --headless --path "%~dp0." --import >nul 2>&1
+)
+
 set "PY="
 if exist "venv\Scripts\python.exe" set "PY=venv\Scripts\python.exe"
 if "%PY%"=="" if exist "..\simulador\venv\Scripts\python.exe" set "PY=..\simulador\venv\Scripts\python.exe"

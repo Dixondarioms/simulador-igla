@@ -10,6 +10,9 @@ const TAMANO := 50000.0
 const CELDAS := 200
 const ALTURA_MAX := 220.0
 
+var ambiente = null            # puesto de tiro descargado (ambiente.gd), si hay
+var radio_llano := 300.0       # hasta ahi el terreno es llano (lo agranda el ambiente)
+
 var _ruido := FastNoiseLite.new()
 var _manchas := FastNoiseLite.new()
 
@@ -23,10 +26,28 @@ func _init(semilla: int = 11) -> void:
 	_manchas.frequency = 0.002
 
 
+## La altura del suelo: la del ambiente donde lo hay, si no la procedural.
 func altura(x: float, z: float) -> float:
+	if ambiente != null:
+		var h: float = ambiente.altura(x, z)
+		if not is_nan(h):
+			return h
+	return _altura_procedural(x, z)
+
+
+func _altura_procedural(x: float, z: float) -> float:
 	var r := sqrt(x * x + z * z)
-	var k := smoothstep(300.0, 3500.0, r)
+	var k := smoothstep(radio_llano, radio_llano + 3200.0, r)
 	return (_ruido.get_noise_2d(x, z) * 0.5 + 0.5) * ALTURA_MAX * k
+
+
+## Bajo el ambiente el terreno procedural se hunde un poco, para que no
+## asome entre las rocas o el pasto del modelo.
+func _altura_malla(x: float, z: float) -> float:
+	var h := _altura_procedural(x, z)
+	if ambiente != null and (ambiente.rect as Rect2).grow(-2.0).has_point(Vector2(x, z)):
+		h -= 4.0
+	return h
 
 
 func construir() -> void:
@@ -37,7 +58,7 @@ func construir() -> void:
 		for i in n:
 			var x := _eje(float(i) / CELDAS * 2.0 - 1.0)
 			var z := _eje(float(j) / CELDAS * 2.0 - 1.0)
-			var h := altura(x, z)
+			var h := _altura_malla(x, z)
 			st.set_color(_color(x, z, h))
 			st.set_normal(_normal(x, z))
 			st.add_vertex(Vector3(x, h, z))
@@ -57,6 +78,24 @@ func construir() -> void:
 	m.vertex_color_is_srgb = true
 	m.roughness = 1.0
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Detalle: un ruido suave que se repite cada ~60 m, para que el pasto no
+	# sea un color liso.
+	var ruido := FastNoiseLite.new()
+	ruido.frequency = 0.03
+	ruido.fractal_octaves = 5
+	var tex := NoiseTexture2D.new()
+	tex.width = 512
+	tex.height = 512
+	tex.seamless = true
+	tex.generate_mipmaps = true
+	tex.noise = ruido
+	var rampa := Gradient.new()
+	rampa.colors = PackedColorArray([Color(0.72, 0.72, 0.72), Color(1.1, 1.1, 1.1)])
+	tex.color_ramp = rampa
+	m.albedo_texture = tex
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * (1.0 / 60.0)
 	material_override = m
 
 
@@ -86,10 +125,12 @@ func poblar_arboles(padre: Node3D, cantidad: int = 2500, semilla: int = 3) -> vo
 	while puestos.size() < cantidad and intentos < cantidad * 30:
 		intentos += 1
 		var ang := rng.randf() * TAU
-		var r := lerpf(120.0, 8000.0, pow(rng.randf(), 0.8))
+		var r := lerpf(maxf(120.0, radio_llano * 0.5), 8000.0, pow(rng.randf(), 0.8))
 		var x := cos(ang) * r
 		var z := sin(ang) * r
 		if _manchas.get_noise_2d(x * 0.5, z * 0.5) < 0.15:
+			continue
+		if ambiente != null and (ambiente.rect as Rect2).grow(10.0).has_point(Vector2(x, z)):
 			continue
 		var s := rng.randf_range(0.7, 1.6)
 		var alto := s * rng.randf_range(0.9, 1.4)
