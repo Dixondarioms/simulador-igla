@@ -104,8 +104,36 @@ func escenarios() -> Array:
 			if d.is_empty():
 				continue
 			d["archivo"] = a
+			d["_carpeta"] = "user" if str(carpeta).begins_with("user://") else "res"
 			lista.append(d)
 	return lista
+
+
+## Guarda un escenario del generador en user://escenarios/ y devuelve el
+## nombre del archivo ("" si no se pudo). Si ya era de ahi, lo reescribe.
+func guardar_escenario(esc: Dictionary) -> String:
+	DirAccess.make_dir_recursive_absolute("user://escenarios")
+	var archivo := str(esc.get("archivo", ""))
+	if archivo == "" or str(esc.get("_carpeta", "")) != "user":
+		var base := str(esc.get("nombre", "escenario")).to_lower()
+		var limpio := ""
+		for ch in base:
+			limpio += ch if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9") else "_"
+		while "__" in limpio:
+			limpio = limpio.replace("__", "_")
+		archivo = "g_%s.json" % limpio.strip_edges().trim_prefix("_").trim_suffix("_")
+		var n := 2
+		while FileAccess.file_exists("user://escenarios/" + archivo):
+			archivo = "g_%s_%d.json" % [limpio.trim_prefix("_").trim_suffix("_"), n]
+			n += 1
+	var limpio_esc := esc.duplicate(true)
+	for k in ["archivo", "_carpeta", "_escenario"]:
+		limpio_esc.erase(k)
+	var f := FileAccess.open("user://escenarios/" + archivo, FileAccess.WRITE)
+	if f == null:
+		return ""
+	f.store_string(JSON.stringify(limpio_esc, "  "))
+	return archivo
 
 
 static func leer_json(ruta: String) -> Dictionary:

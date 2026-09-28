@@ -22,6 +22,7 @@ extends Node
 ##   --captura-consola=ruta.png         y la consola
 ##   --pantalla=1 --completa   monitor de la proyeccion y pantalla completa
 ##   --calibrar                empieza directo la calibracion del facsimil
+##   --generador[=01]          abre el generador de escenarios (vacio o con uno)
 
 const MundoEscena := preload("res://escenas/mundo.tscn")
 const Piloto := preload("res://scripts/piloto.gd")
@@ -52,6 +53,7 @@ func _ready() -> void:
 	_consola.pantallas_cambiadas.connect(_cambiar_pantallas)
 	_consola.repetir.connect(func(): _iniciar(_ultimo_esc, _ultimas_opc, _operador, _demostracion))
 	_consola.salir.connect(func(): get_tree().quit())
+	_consola.escenarios_cambiados.connect(_escenarios_cambiados)
 	_colocar_ventanas()
 
 	_operador = str(_args.get("operador", ""))
@@ -77,6 +79,11 @@ func _ready() -> void:
 		_iniciar(esc, _ultimas_opc, _operador, _args.has("autoprueba"))
 	else:
 		_menu()
+		if _args.has("generador"):
+			var base := _buscar(str(_args["generador"])) if str(_args["generador"]) != "1" else {}
+			_consola.mostrar_generador(base)
+		if _args.has("prueba-generador"):
+			_probar_generador()
 	if _args.has("captura"):
 		_capturar(get_viewport(), str(_args["captura"]), float(_args.get("captura-t", "8")))
 	if _args.has("captura-consola"):
@@ -183,6 +190,44 @@ func _pantalla_espera() -> CanvasLayer:
 
 
 # ------------------------------------------------------------- ejercicio ---
+
+## El generador guardo un escenario: se relee la lista y se vuelve al menu
+## con ese elegido.
+func _escenarios_cambiados(archivo: String) -> void:
+	_escenarios = Config.escenarios()
+	_consola.actualizar_escenarios(_escenarios)
+	_ultimas_opc = {"_escenario": archivo}
+	_menu()
+
+
+## --prueba-generador: arma un escenario con el generador (como lo haria el
+## instructor), lo guarda, lo busca en la lista y lo juega con el piloto
+## automatico. Para la prueba de punta a punta.
+func _probar_generador() -> void:
+	_consola.mostrar_generador({})
+	await get_tree().process_frame
+	var g = _consola.generador
+	g._nombre.text = "Prueba del generador"
+	g.esc["nombre"] = "Prueba del generador"
+	g._agregar(false)
+	g._seleccionar(g._a_modelo, "f16")
+	g._cambiar_modelo()
+	g._azar()
+	g._agregar(true)
+	g._seleccionar(g._a_modelo, "ch47")
+	g._cambiar_modelo()
+	print("generador: ", g._info.text.replace("
+", " | "))
+	g._guardar()
+	await get_tree().process_frame
+	var archivo := str(_ultimas_opc.get("_escenario", ""))
+	var esc := _buscar(archivo)
+	print("generador: guardado '%s', en la lista: %s, aeronaves %d" % [archivo, not esc.is_empty(), esc.get("blancos", []).size()])
+	if not esc.is_empty():
+		_args["autoprueba"] = "1"
+		_args["salir-al-terminar"] = "1"
+		_iniciar(esc, {}, "prueba", false)
+
 
 func _menu() -> void:
 	_consola.mostrar_menu(_escenarios, _ultimas_opc, _operador, _puesto)

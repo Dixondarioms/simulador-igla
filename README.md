@@ -231,6 +231,38 @@ py hardware\imu_falsa.py --guion                            rem además hace la 
 py hardware\imu_falsa.py --calibrar 30 --yaw 7 --pitch 4    rem calibra una pantalla de 30°
 ```
 
+## Generador de escenarios
+
+En el menú de la consola, **Nuevo escenario** abre el generador y **Editar escenario** abre el elegido. Si es uno de los que vienen con el simulador, se guarda como copia.
+
+- **Escenario:** nombre, descripción, misiles, duración (0 = se calcula sola), clima, hora y ambiente.
+- **Aeronaves:** se agregan enemigas o amigas, se duplican o se quitan. Para cada una se eligen el modelo (con su ficha de rendimiento), si es amiga, a los cuántos segundos aparece y las bengalas (-1 = las que trae la aeronave).
+- **Mapa de rutas:** el puesto al centro, el norte arriba, anillos de distancia, el alcance del misil y el relieve del terreno.
+
+  | Acción | Resultado |
+  |---|---|
+  | Clic | agrega un punto al final de la ruta |
+  | Arrastrar un punto | lo mueve |
+  | Clic derecho sobre un punto | lo borra |
+  | Mayús + clic sobre un tramo | inserta un punto |
+  | Rueda | cambia la escala (6, 12, 20 o 30 km) |
+
+  La altura de cada punto (sobre el suelo) se ajusta debajo del mapa.
+- **Rutas tipo:** se generan con un rumbo de llegada, la distancia a la que aparece, la distancia a la que pasa, la altura y el sentido, y después se retocan en el mapa. **Ruta al azar** sirve para práctica rápida.
+
+  | Ruta tipo | Qué hace |
+  |---|---|
+  | Aproximación y viraje | ataque al puesto |
+  | Cruce de costado | pasa de lado |
+  | Pasada sobre el puesto | vuela por encima |
+  | Emergente | helicóptero que se acerca a ras del suelo y salta sobre la loma |
+  | Alejamiento | tiro de cola |
+  | Órbita / patrulla | da vueltas a una distancia |
+
+- **Tiempos de la ruta:** recorrido, cuánto tiempo pasa **dentro del alcance del misil** y a qué distancia pasa del puesto. Avisa si la ruta nunca entra en alcance.
+- **Guardar:** lo escribe en `%APPDATA%\SimuladorIgla\escenarios\` y aparece en la lista marcado **[propio]**. Los propios se pueden borrar desde el menú.
+- **Probar ahora:** lo juega sin guardar. Al terminar hay un botón para volver al generador.
+
 ## Escenarios
 
 Están en `datos/escenarios/*.json`. El instructor puede añadir los suyos en `%APPDATA%\SimuladorIgla\escenarios\`. Las rutas van en metros, `[este, norte, altura sobre el suelo]`, con el puesto de tiro en el origen mirando al norte.
@@ -263,6 +295,18 @@ Los ajustes propios de cada puesto van en `%APPDATA%\SimuladorIgla\parametros.js
 py -m unittest discover -s tests
 ```
 
+Rutas tipo del generador:
+
+```bat
+Godot_v4.7.2-stable_win64_console.exe --headless --path . -s pruebas/prueba_perfiles.gd
+```
+
+Generador de punta a punta (arma un escenario, lo guarda y lo juega con el piloto automático):
+
+```bat
+Godot_v4.7.2-stable_win64_console.exe --headless --fixed-fps 60 --path . -- --prueba-generador
+```
+
 Prueba automática del simulador completo, sin ventana y a toda velocidad. Un piloto automático hace la secuencia e imprime el resumen:
 
 ```bat
@@ -285,6 +329,9 @@ scripts/
   principal.gd    las dos ventanas, menú -> ejercicio -> resultados
   consola.gd      consola del instructor: menú, estado, radar, cámaras, registro
   radar.gd        pantalla PPI
+  generador.gd    generador de escenarios (pagina de la consola)
+  mapa_rutas.gd   mapa donde se dibujan las rutas
+  perfiles.gd     rutas tipo y sus cuentas (largo, tiempo en alcance)
   config.gd       parámetros, escenarios, modelos y ambientes (autoload)
   entrada.gd      facsímil por UDP + ratón, teclado y lanzador virtual (autoload)
   lanzador.gd     la secuencia del operador y sus errores

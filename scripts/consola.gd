@@ -19,9 +19,11 @@ signal calibrar(opciones: Dictionary)
 signal pantallas_cambiadas(proyeccion: int, consola: int, completa: bool)
 signal repetir
 signal salir
+signal escenarios_cambiados(archivo: String)
 
 const Radar := preload("res://scripts/radar.gd")
 const Blanco := preload("res://scripts/blanco.gd")
+const Generador := preload("res://scripts/generador.gd")
 const Cielo := preload("res://scripts/cielo.gd")
 
 const VERDE := Color(0.25, 0.85, 0.35)
@@ -52,6 +54,8 @@ var _chk_completa: CheckBox
 var _estado_facsimil: Label
 var _caja_aeronaves: VBoxContainer
 var _eleccion := {}              # indice del blanco -> id de aeronave elegida
+var _desde_generador: Dictionary = {}   # escenario que se esta probando desde el generador
+var generador = null                    # la pagina del generador, si esta abierta
 
 # Ejercicio.
 var _titulo: Label
@@ -109,6 +113,7 @@ func _process(dt: float) -> void:
 
 func mostrar_menu(escenarios: Array, previas: Dictionary, operador: String, puesto: Dictionary) -> void:
 	pagina = "menu"
+	_desde_generador = {}
 	mundo = null
 	_escenarios = escenarios
 	_opciones_previas = previas
@@ -134,7 +139,8 @@ func mostrar_menu(escenarios: Array, previas: Dictionary, operador: String, pues
 	_lista.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lista.custom_minimum_size = Vector2(0, 150)
 	for e in escenarios:
-		_lista.add_item(str(e.get("nombre", e["archivo"])))
+		var propio: bool = e.get("_carpeta", "") == "user"
+		_lista.add_item(str(e.get("nombre", e["archivo"])) + ("   [propio]" if propio else ""))
 	_lista.item_selected.connect(_al_elegir)
 	_lista.item_activated.connect(func(_i): _empezar(false))
 	izq.add_child(_lista)
@@ -214,6 +220,9 @@ func mostrar_menu(escenarios: Array, previas: Dictionary, operador: String, pues
 	botones.add_child(_boton("Iniciar", func(): _empezar(false)))
 	botones.add_child(_boton("Demostracion (piloto automatico)", func(): _empezar(true)))
 	botones.add_child(_boton("Calibrar facsimil", func(): calibrar.emit(_opciones())))
+	botones.add_child(_boton("Nuevo escenario", func(): mostrar_generador({})))
+	botones.add_child(_boton("Editar escenario", _editar_elegido))
+	botones.add_child(_boton("Borrar escenario", _borrar_elegido))
 	botones.add_child(_boton("Salir", func(): salir.emit()))
 	_estado_facsimil = _etiqueta(_texto_facsimil())
 	vb.add_child(_estado_facsimil)
@@ -225,6 +234,62 @@ func mostrar_menu(escenarios: Array, previas: Dictionary, operador: String, pues
 				i = k
 		_lista.select(i)
 		_al_elegir(i)
+
+
+## Solo los escenarios propios (los del generador, en user://escenarios);
+## los que vienen con el simulador no se borran.
+func _borrar_elegido() -> void:
+	var sel := _lista.get_selected_items()
+	if sel.is_empty():
+		return
+	var e: Dictionary = _escenarios[sel[0]]
+	if e.get("_carpeta", "") != "user":
+		_descripcion.text = "Los escenarios que vienen con el simulador no se pueden borrar. Use 'Editar escenario' para hacer una copia propia."
+		return
+	var dialogo := ConfirmationDialog.new()
+	dialogo.title = "Borrar escenario"
+	dialogo.dialog_text = "Borrar el escenario \"%s\"?
+No se puede deshacer." % str(e.get("nombre", ""))
+	dialogo.ok_button_text = "Borrar"
+	dialogo.cancel_button_text = "Cancelar"
+	add_child(dialogo)
+	dialogo.confirmed.connect(func():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://escenarios/" + str(e["archivo"])))
+		escenarios_cambiados.emit(""))
+	dialogo.visibility_changed.connect(func():
+		if not dialogo.visible:
+			dialogo.queue_free())
+	dialogo.popup_centered()
+
+
+func _editar_elegido() -> void:
+	var sel := _lista.get_selected_items()
+	if not sel.is_empty():
+		mostrar_generador(_escenarios[sel[0]])
+
+
+# ------------------------------------------------------------- generador ---
+
+## El generador de escenarios (generador.gd). base = {} para uno nuevo.
+func mostrar_generador(base: Dictionary) -> void:
+	pagina = "generador"
+	mundo = null
+	for k in _raiz.get_children():
+		k.queue_free()
+	_estado_facsimil = null
+	var g := Generador.new()
+	g.abrir(base)
+	_raiz.add_child(g)
+	generador = g
+	g.volver.connect(func(): mostrar_menu(_escenarios, _opciones_previas, _operador, _puesto))
+	g.guardado.connect(func(archivo): escenarios_cambiados.emit(archivo))
+	g.probar.connect(func(e):
+		_desde_generador = g.esc.duplicate(true)
+		iniciar.emit(e, {"_escenario": e.get("archivo", "")}, _operador, false))
+
+
+func actualizar_escenarios(escenarios: Array) -> void:
+	_escenarios = escenarios
 
 
 func _al_elegir(i: int) -> void:
@@ -685,6 +750,9 @@ func mostrar_resultados(r: Dictionary) -> void:
 	botones.add_theme_constant_override("separation", 10)
 	vb.add_child(botones)
 	botones.add_child(_boton("Repetir", func(): repetir.emit()))
+	if not _desde_generador.is_empty():
+		var base := _desde_generador
+		botones.add_child(_boton("Volver al generador", func(): mostrar_generador(base)))
 	botones.add_child(_boton("Menu", func(): mostrar_menu(_escenarios, _opciones_previas, _operador, _puesto)))
 	botones.add_child(_boton("Salir", func(): salir.emit()))
 
