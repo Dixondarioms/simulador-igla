@@ -1,0 +1,19 @@
+{
+  "nombre": "Persecucion",
+  "descripcion": "Un avion pasa por encima del puesto desde atras y se aleja hacia el norte. Blanco de cola: buena firma, pero se escapa rapido del alcance.",
+  "hora": 12.0,
+  "clima": "despejado",
+  "misiles": 1,
+  "duracion_max_s": 150,
+  "vista_inicial": { "yaw": 0, "pitch": 20 },
+  "blancos": [
+    {
+      "nombre": "Avion 1",
+      "tipo": "avion",
+      "amigo": false,
+      "velocidad_mps": 200,
+      "retardo_s": 5,
+      "ruta": [[300, -4000, 450], [200, 0, 400], [0, 3000, 350], [-500, 9000, 450]]
+    }
+  ]
+}

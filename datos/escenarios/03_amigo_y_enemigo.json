@@ -1,0 +1,28 @@
+{
+  "nombre": "Amigo y enemigo",
+  "descripcion": "Primero entra un helicoptero propio desde el noreste; despues un avion enemigo desde el noroeste que suelta bengalas. Interrogar con el IFF antes de disparar.",
+  "hora": 16.5,
+  "clima": "nublado",
+  "misiles": 2,
+  "duracion_max_s": 240,
+  "vista_inicial": { "yaw": 0, "pitch": 3 },
+  "blancos": [
+    {
+      "nombre": "Helicoptero propio",
+      "tipo": "helicoptero",
+      "amigo": true,
+      "velocidad_mps": 55,
+      "retardo_s": 3,
+      "ruta": [[3500, 6000, 150], [1500, 2500, 120], [300, 800, 80], [-1500, -500, 80], [-5000, -2000, 150]]
+    },
+    {
+      "nombre": "Avion enemigo",
+      "tipo": "avion",
+      "amigo": false,
+      "velocidad_mps": 200,
+      "retardo_s": 25,
+      "bengalas": 6,
+      "ruta": [[-6000, 9000, 500], [-2500, 4000, 300], [-500, 2000, 250], [2500, 1500, 300], [9000, 3000, 500]]
+    }
+  ]
+}

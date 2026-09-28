@@ -1,0 +1,19 @@
+{
+  "nombre": "Avion en cruce",
+  "descripcion": "Un avion de ataque cruza de oeste a este a unos 2.5 km. Rapido y de costado: hay que seguirlo con la vista, capturar y disparar antes de que salga de alcance.",
+  "hora": 14.0,
+  "clima": "despejado",
+  "misiles": 2,
+  "duracion_max_s": 180,
+  "vista_inicial": { "yaw": -20, "pitch": 4 },
+  "blancos": [
+    {
+      "nombre": "Avion 1",
+      "tipo": "avion",
+      "amigo": false,
+      "velocidad_mps": 220,
+      "retardo_s": 5,
+      "ruta": [[-12000, 4000, 400], [-4000, 2600, 300], [0, 2300, 250], [4000, 2600, 300], [12000, 4500, 500]]
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "_nota": "Valores genericos de entrenamiento, ajustables por el instructor. No son datos tecnicos del sistema real. Se pueden pisar por puesto en user://parametros.json.",
+
+  "bcu": {
+    "vida_s": 45,
+    "preparacion_s": 5,
+    "por_ejercicio": 4
+  },
+
+  "buscador": {
+    "campo_deg": 1.5,
+    "campo_seguimiento_deg": 6.0,
+    "tiempo_captura_s": 0.8,
+    "umbral": 0.3,
+    "distancia_referencia_m": 3000,
+    "sensibilidad_encuentro": 1.6
+  },
+
+  "iff": {
+    "cono_deg": 4.0,
+    "respuesta_s": 1.2,
+    "alcance_m": 8000
+  },
+
+  "alcance": {
+    "min_m": 500,
+    "max_m": 5200
+  },
+
+  "misil": {
+    "velocidad_eyeccion_mps": 28,
+    "encendido_s": 0.3,
+    "motor_s": 2.0,
+    "sustentador_s": 6.0,
+    "velocidad_max_mps": 570,
+    "decaimiento_s": 25,
+    "velocidad_min_mps": 220,
+    "navegacion_n": 4.0,
+    "g_max": 18,
+    "angulo_buscador_deg": 40,
+    "radio_espoleta_m": 5,
+    "distancia_armado_m": 250,
+    "autodestruccion_s": 16,
+    "prob_engano_bengala": 0.35
+  },
+
+  "blancos": {
+    "firma": { "avion": 1.0, "helicoptero": 0.7 },
+    "aspecto_frente": { "avion": 0.3, "helicoptero": 0.6 },
+    "longitud_m": { "avion": 17, "helicoptero": 18 },
+    "altura_minima_m": 20,
+    "reaccion_bengalas_s": 1.5,
+    "intervalo_bengalas_s": 0.6
+  },
+
+  "bengala": {
+    "firma": 2.5,
+    "vida_s": 4.0
+  },
+
+  "recarga_s": 8,
+
+  "vista": {
+    "fov_defecto_deg": 45,
+    "suavizado_s": 0.06,
+    "borde_paneo": 0.12,
+    "paneo_deg_s": 50,
+    "sensibilidad_raton": 0.08,
+    "tamano_minimo_px": 3,
+    "altura_ojos_m": 1.7,
+    "pitch_min": -5,
+    "pitch_max": 75,
+    "mostrar_luz": true
+  },
+
+  "imu": {
+    "eje_tubo": [1, 0, 0],
+    "invertir_yaw": false,
+    "invertir_pitch": false
+  },
+
+  "evaluacion": {
+    "exigir_iff": true,
+    "cono_deteccion_deg": 5,
+    "penalizacion": { "leve": 5, "media": 15, "grave": 100, "escapado": 30 },
+    "aprobado": 70
+  },
+
+  "hud": {
+    "visible_al_inicio": false,
+    "avisos_siempre": true,
+    "pip_misil": true
+  }
+}

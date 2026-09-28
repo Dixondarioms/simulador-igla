@@ -1,0 +1,19 @@
+{
+  "nombre": "Helicoptero en aproximacion",
+  "descripcion": "Un helicoptero enemigo entra desde el norte a baja altura, se acerca al puesto y vira hacia el este. Blanco lento: practicar la secuencia completa sin prisa.",
+  "hora": 10.5,
+  "clima": "despejado",
+  "misiles": 2,
+  "duracion_max_s": 240,
+  "vista_inicial": { "yaw": 0, "pitch": 3 },
+  "blancos": [
+    {
+      "nombre": "Helicoptero 1",
+      "tipo": "helicoptero",
+      "amigo": false,
+      "velocidad_mps": 60,
+      "retardo_s": 4,
+      "ruta": [[-800, 7500, 150], [-300, 3500, 120], [200, 1500, 100], [1500, 800, 120], [4000, 1800, 200], [7500, 3500, 300]]
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+extends MeshInstance3D
+## El suelo: llano alrededor del puesto de tiro y lomas hacia el horizonte.
+## altura() la usan tambien las aeronaves (para no meterse en una loma) y el
+## misil (para saber si dio en tierra).
+##
+## La malla es mas densa en el centro que en los bordes: cerca se ve el
+## detalle y a 20 km nadie distingue una celda de 700 m.
+
+const TAMANO := 50000.0
+const CELDAS := 200
+const ALTURA_MAX := 220.0
+
+var _ruido := FastNoiseLite.new()
+var _manchas := FastNoiseLite.new()
+
+
+func _init(semilla: int = 11) -> void:
+	_ruido.seed = semilla
+	_ruido.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_ruido.frequency = 0.00022
+	_ruido.fractal_octaves = 4
+	_manchas.seed = semilla + 1
+	_manchas.frequency = 0.002
+
+
+func altura(x: float, z: float) -> float:
+	var r := sqrt(x * x + z * z)
+	var k := smoothstep(300.0, 3500.0, r)
+	return (_ruido.get_noise_2d(x, z) * 0.5 + 0.5) * ALTURA_MAX * k
+
+
+func construir() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := CELDAS + 1
+	for j in n:
+		for i in n:
+			var x := _eje(float(i) / CELDAS * 2.0 - 1.0)
+			var z := _eje(float(j) / CELDAS * 2.0 - 1.0)
+			var h := altura(x, z)
+			st.set_color(_color(x, z, h))
+			st.set_normal(_normal(x, z))
+			st.add_vertex(Vector3(x, h, z))
+	for j in CELDAS:
+		for i in CELDAS:
+			var a := j * n + i
+			var c := a + n
+			st.add_index(a)
+			st.add_index(a + 1)
+			st.add_index(c)
+			st.add_index(a + 1)
+			st.add_index(c + 1)
+			st.add_index(c)
+	mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 1.0
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material_override = m
+
+
+## Arboles sueltos y bosquecillos: sin ellos el llano no da idea de
+## distancia y un helicoptero a 3 km parece estar a 500 m.
+func poblar_arboles(padre: Node3D, cantidad: int = 2500, semilla: int = 3) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = semilla
+	var cono := CylinderMesh.new()
+	cono.top_radius = 0.0
+	cono.bottom_radius = 2.2
+	cono.height = 8.0
+	cono.radial_segments = 6
+	cono.rings = 1
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 1.0
+	cono.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = cono
+	var puestos: Array[Transform3D] = []
+	var colores: Array[Color] = []
+	var intentos := 0
+	while puestos.size() < cantidad and intentos < cantidad * 30:
+		intentos += 1
+		var ang := rng.randf() * TAU
+		var r := lerpf(120.0, 8000.0, pow(rng.randf(), 0.8))
+		var x := cos(ang) * r
+		var z := sin(ang) * r
+		if _manchas.get_noise_2d(x * 0.5, z * 0.5) < 0.15:
+			continue
+		var s := rng.randf_range(0.7, 1.6)
+		var alto := s * rng.randf_range(0.9, 1.4)
+		var base := Basis().scaled(Vector3(s, alto, s))
+		puestos.append(Transform3D(base, Vector3(x, altura(x, z) + 4.0 * alto, z)))
+		colores.append(Color(0.13, 0.24, 0.11).lightened(rng.randf_range(0.0, 0.15)))
+	mm.instance_count = puestos.size()
+	for i in puestos.size():
+		mm.set_instance_transform(i, puestos[i])
+		mm.set_instance_color(i, colores[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	padre.add_child(mmi)
+
+
+func _eje(u: float) -> float:
+	return TAMANO * 0.5 * (0.25 * u + 0.75 * u * u * u)
+
+
+func _normal(x: float, z: float) -> Vector3:
+	var e := 5.0
+	return Vector3(altura(x - e, z) - altura(x + e, z), 2.0 * e,
+			altura(x, z - e) - altura(x, z + e)).normalized()
+
+
+func _color(x: float, z: float, h: float) -> Color:
+	var campo := _manchas.get_noise_2d(x, z) * 0.5 + 0.5
+	var pasto := Color(0.30, 0.40, 0.18).lerp(Color(0.46, 0.45, 0.26), campo)
+	var monte := Color(0.20, 0.29, 0.14)
+	return pasto.lerp(monte, clampf(h / ALTURA_MAX, 0.0, 1.0) * 0.8)

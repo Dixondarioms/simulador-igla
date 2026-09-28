@@ -1,0 +1,79 @@
+extends Node
+## Los numeros del simulador salen de datos/parametros.json y los escenarios
+## de datos/escenarios/*.json: el instructor los cambia sin tocar codigo.
+##
+## Si existe user://parametros.json, sus claves pisan a las del proyecto; asi
+## cada puesto guarda sus ajustes (p. ej. como va montada la IMU) sin editar
+## el original. Lo mismo con user://escenarios/: los escenarios propios del
+## instructor se suman a los que trae el proyecto.
+
+const RUTA_PARAMETROS := "res://datos/parametros.json"
+const RUTA_PROPIA := "user://parametros.json"
+const CARPETAS_ESCENARIOS := ["res://datos/escenarios", "user://escenarios"]
+
+var p: Dictionary = {}
+
+
+func _ready() -> void:
+	p = leer_json(RUTA_PARAMETROS)
+	if FileAccess.file_exists(RUTA_PROPIA):
+		_mezclar(p, leer_json(RUTA_PROPIA))
+
+
+## Un valor por su ruta con puntos: valor("buscador.campo_deg", 1.5).
+func valor(ruta: String, defecto: Variant = null) -> Variant:
+	var nodo: Variant = p
+	for clave in ruta.split("."):
+		if typeof(nodo) != TYPE_DICTIONARY or not (nodo as Dictionary).has(clave):
+			return defecto
+		nodo = nodo[clave]
+	return nodo
+
+
+func num(ruta: String, defecto: float = 0.0) -> float:
+	return float(valor(ruta, defecto))
+
+
+func si(ruta: String, defecto: bool = false) -> bool:
+	return bool(valor(ruta, defecto))
+
+
+## Todos los escenarios, ordenados por nombre de archivo. Cada uno lleva
+## ademas la clave "archivo" para poder elegirlo desde la linea de ordenes.
+func escenarios() -> Array:
+	var lista := []
+	for carpeta in CARPETAS_ESCENARIOS:
+		var dir := DirAccess.open(carpeta)
+		if dir == null:
+			continue
+		var archivos := Array(dir.get_files())
+		archivos.sort()
+		for a in archivos:
+			if not str(a).ends_with(".json"):
+				continue
+			var d := leer_json(str(carpeta).path_join(a))
+			if d.is_empty():
+				continue
+			d["archivo"] = a
+			lista.append(d)
+	return lista
+
+
+static func leer_json(ruta: String) -> Dictionary:
+	var texto := FileAccess.get_file_as_string(ruta)
+	if texto == "":
+		push_warning("no se pudo leer " + ruta)
+		return {}
+	var dato: Variant = JSON.parse_string(texto)
+	if typeof(dato) != TYPE_DICTIONARY:
+		push_error("JSON invalido: " + ruta)
+		return {}
+	return dato
+
+
+func _mezclar(base: Dictionary, encima: Dictionary) -> void:
+	for k in encima:
+		if typeof(base.get(k)) == TYPE_DICTIONARY and typeof(encima[k]) == TYPE_DICTIONARY:
+			_mezclar(base[k], encima[k])
+		else:
+			base[k] = encima[k]
