@@ -35,6 +35,18 @@ func altura(x: float, z: float) -> float:
 	return _altura_procedural(x, z)
 
 
+## Si entre a y b no se interpone el terreno (una loma tapa a un helicoptero
+## que vuela bajo: el buscador no lo puede captar ni el misil seguirlo).
+func linea_libre(a: Vector3, b: Vector3, margen: float = 2.0) -> bool:
+	var d := a.distance_to(b)
+	var n := int(ceil(d / 60.0))
+	for i in range(1, n):
+		var p := a.lerp(b, float(i) / n)
+		if altura(p.x, p.z) + margen > p.y:
+			return false
+	return true
+
+
 func _altura_procedural(x: float, z: float) -> float:
 	var r := sqrt(x * x + z * z)
 	var k := smoothstep(radio_llano, radio_llano + 3200.0, r)

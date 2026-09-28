@@ -15,6 +15,7 @@ var capturado = null
 var candidato = null
 var senal := 0.0              # la mejor senal en el campo, en multiplos del umbral
 var modo_encuentro := false
+var terreno = null            # para ver si una loma tapa al blanco
 var _permanencia := 0.0
 
 
@@ -54,7 +55,7 @@ func actualizar(dt: float, origen: Vector3, dir: Vector3, fuentes: Array) -> Str
 			var v: Vector3 = capturado.global_position - origen
 			var s := senal_de(capturado, origen)
 			sigue = rad_to_deg(v.angle_to(dir)) <= Config.num("buscador.campo_seguimiento_deg", 6.0) \
-					and s >= umbral * 0.7
+					and s >= umbral * 0.7 and _a_la_vista(origen, capturado)
 			if sigue:
 				senal = s / umbral
 				return ""
@@ -68,7 +69,7 @@ func actualizar(dt: float, origen: Vector3, dir: Vector3, fuentes: Array) -> Str
 		if rad_to_deg(v.angle_to(dir)) > campo:
 			continue
 		var s := senal_de(f, origen)
-		if s > mejor_s:
+		if s > mejor_s and _a_la_vista(origen, f):
 			mejor_s = s
 			mejor = f
 	senal = mejor_s / umbral
@@ -85,6 +86,11 @@ func actualizar(dt: float, origen: Vector3, dir: Vector3, fuentes: Array) -> Str
 		candidato = null
 		_permanencia = 0.0
 	return ""
+
+
+## Si una loma no tapa la fuente de calor.
+func _a_la_vista(origen: Vector3, f) -> bool:
+	return terreno == null or terreno.linea_libre(origen, f.global_position)
 
 
 func _limpiar() -> void:

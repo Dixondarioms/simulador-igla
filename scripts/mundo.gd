@@ -99,10 +99,18 @@ func _ready() -> void:
 	add_child(lanzador)
 	lanzador.iniciar(self)
 
+	# La aeronave que eligio el instructor en la consola pisa la del escenario
+	# (y trae su propio rendimiento).
+	var elegidas: Dictionary = opciones.get("aeronaves", {})
 	var i := 0
 	for d in escenario.get("blancos", []):
+		var dd: Dictionary = (d as Dictionary).duplicate()
+		var id := str(elegidas.get(str(i), ""))
+		if id != "":
+			dd["modelo"] = id
+			dd["_consola"] = true
 		var b := Blanco.new()
-		b.configurar(d, self, i)
+		b.configurar(dd, self, i)
 		add_child(b)
 		b.termino.connect(_blanco_termino)
 		blancos.append(b)

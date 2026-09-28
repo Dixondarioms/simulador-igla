@@ -42,16 +42,13 @@
     "radio_espoleta_m": 5,
     "distancia_armado_m": 250,
     "autodestruccion_s": 16,
-    "prob_engano_bengala": 0.35
+    "prob_engano_bengala": 0.06
   },
 
   "blancos": {
-    "firma": { "avion": 1.0, "helicoptero": 0.7 },
-    "aspecto_frente": { "avion": 0.3, "helicoptero": 0.6 },
-    "longitud_m": { "avion": 17, "helicoptero": 18 },
-    "altura_minima_m": 20,
-    "reaccion_bengalas_s": 1.5,
-    "intervalo_bengalas_s": 0.6
+    "_nota": "El rendimiento de cada aeronave (velocidad, g, firma IR, bengalas, reaccion, altura, radar) esta en datos/modelos.json.",
+    "intervalo_bengalas_s": 0.6,
+    "pares_por_salva": 3
   },
 
   "bengala": {

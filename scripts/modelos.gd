@@ -33,22 +33,64 @@ static func cargar(ruta: String) -> Node3D:
 ## Una aeronave lista para colgar de un blanco: mirando a -Z, centrada en su
 ## caja y escalada a su largo real (el de los modelos de Sketchfab es
 ## cualquiera). Devuelve null si el archivo no esta.
-static func aeronave(ruta: String, giro_deg: float, longitud_m: float) -> Node3D:
+##   excluir: prefijos de nodos a quitar (fondos, pisos que trae el modelo)
+##   rotores: [[nodo, "arriba" | "lado", rad/s], ...] para hacerlos girar
+## En la meta "rotores" del pivote quedan [bisagra, eje, rad/s].
+static func aeronave(ruta: String, giro_deg: float, longitud_m: float,
+		excluir: Array = [], rotores: Array = []) -> Node3D:
 	var modelo := cargar(ruta)
 	if modelo == null:
 		return null
+	for prefijo in excluir:
+		for n in modelo.find_children(str(prefijo) + "*", "", true, false):
+			if is_instance_valid(n) and n.get_parent() != null:
+				n.get_parent().remove_child(n)
+				n.free()
 	var pivote := Node3D.new()
 	var giro := Node3D.new()
 	giro.rotation_degrees.y = giro_deg
 	pivote.add_child(giro)
 	giro.add_child(modelo)
 	var caja := caja_de(pivote)
-	if caja.size.z > 0.01:
-		var escala := longitud_m / caja.size.z
+	var escala := 1.0
+	if caja.size.z > 0.000001:
+		escala = longitud_m / caja.size.z
 		giro.scale = Vector3.ONE * escala
 		giro.position = -caja.get_center() * escala
-	pivote.set_meta("envergadura", caja.size.x * (longitud_m / maxf(caja.size.z, 0.01)))
+	pivote.set_meta("envergadura", caja.size.x * escala)
+	pivote.set_meta("alto", caja.size.y * escala)
+	var lista := []
+	for r in rotores:
+		var n := modelo.find_child(str(r[0]), true, false) as Node3D
+		if n == null:
+			push_warning("%s: no hay rotor '%s'" % [ruta.get_file(), r[0]])
+			continue
+		var eje_avion := Vector3.RIGHT if str(r[1]) == "lado" else Vector3.UP
+		lista.append(_bisagra(n, pivote, eje_avion) + [float(r[2])])
+	pivote.set_meta("rotores", lista)
 	return pivote
+
+
+## Cuelga el rotor de un nodo nuevo puesto en el centro de sus palas: el
+## origen de estos nodos suele estar en cualquier parte (el del modelo), y
+## girarlo ahi lo haria dar vueltas alrededor del fuselaje. Devuelve
+## [bisagra, eje de giro en el sistema del padre].
+static func _bisagra(n: Node3D, pivote: Node3D, eje_avion: Vector3) -> Array:
+	var padre := n.get_parent() as Node3D
+	var caja := caja_de(n)
+	var centro := n.transform * caja.get_center()
+	var bisagra := Node3D.new()
+	bisagra.name = str(n.name) + "_eje"
+	bisagra.position = centro
+	var i := n.get_index()
+	padre.remove_child(n)
+	padre.add_child(bisagra)
+	padre.move_child(bisagra, i)
+	bisagra.add_child(n)
+	n.transform = Transform3D(Basis(), -centro) * n.transform
+	var a_pivote := transform_hasta(padre, pivote)
+	var eje := (a_pivote.basis.inverse() * eje_avion).normalized()
+	return [bisagra, eje]
 
 
 ## La caja de todas las mallas bajo `raiz`, en el sistema de `raiz`. Sirve

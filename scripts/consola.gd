@@ -21,6 +21,7 @@ signal repetir
 signal salir
 
 const Radar := preload("res://scripts/radar.gd")
+const Blanco := preload("res://scripts/blanco.gd")
 const Cielo := preload("res://scripts/cielo.gd")
 
 const VERDE := Color(0.25, 0.85, 0.35)
@@ -49,6 +50,8 @@ var _op_proy: OptionButton
 var _op_cons: OptionButton
 var _chk_completa: CheckBox
 var _estado_facsimil: Label
+var _caja_aeronaves: VBoxContainer
+var _eleccion := {}              # indice del blanco -> id de aeronave elegida
 
 # Ejercicio.
 var _titulo: Label
@@ -129,7 +132,7 @@ func mostrar_menu(escenarios: Array, previas: Dictionary, operador: String, pues
 	izq.add_child(_etiqueta("Escenario"))
 	_lista = ItemList.new()
 	_lista.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_lista.custom_minimum_size = Vector2(0, 220)
+	_lista.custom_minimum_size = Vector2(0, 150)
 	for e in escenarios:
 		_lista.add_item(str(e.get("nombre", e["archivo"])))
 	_lista.item_selected.connect(_al_elegir)
@@ -137,11 +140,21 @@ func mostrar_menu(escenarios: Array, previas: Dictionary, operador: String, pues
 	izq.add_child(_lista)
 	_descripcion = Label.new()
 	_descripcion.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_descripcion.custom_minimum_size = Vector2(0, 70)
+	_descripcion.custom_minimum_size = Vector2(0, 50)
 	izq.add_child(_descripcion)
+	izq.add_child(_seccion("Aeronaves del escenario (cada una con su rendimiento)"))
+	var desliza := ScrollContainer.new()
+	desliza.custom_minimum_size = Vector2(0, 230)
+	desliza.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	izq.add_child(desliza)
+	_caja_aeronaves = VBoxContainer.new()
+	_caja_aeronaves.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_caja_aeronaves.add_theme_constant_override("separation", 6)
+	desliza.add_child(_caja_aeronaves)
 
 	var der := VBoxContainer.new()
 	der.custom_minimum_size = Vector2(420, 0)
+	der.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	der.add_theme_constant_override("separation", 8)
 	fila.add_child(der)
 	der.add_child(_seccion("Condiciones"))
@@ -175,6 +188,19 @@ func mostrar_menu(escenarios: Array, previas: Dictionary, operador: String, pues
 	der.add_child(_boton("Aplicar pantallas", func():
 		pantallas_cambiadas.emit(int(_valor(_op_proy)), int(_valor(_op_cons)), _chk_completa.button_pressed)))
 
+	der.add_child(_seccion("Catalogo de aeronaves"))
+	var catalogo := RichTextLabel.new()
+	catalogo.bbcode_enabled = true
+	catalogo.custom_minimum_size = Vector2(0, 260)
+	catalogo.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	catalogo.add_theme_font_size_override("normal_font_size", 12)
+	catalogo.add_theme_font_size_override("bold_font_size", 13)
+	var lineas := PackedStringArray()
+	for mdl in Config.modelos_disponibles():
+		lineas.append("[b]%s[/b]  [color=#aab8aa]%s[/color]" % [mdl[1], Blanco.ficha(Config.modelo_para("", mdl[0]))])
+	catalogo.text = "
+".join(lineas)
+	der.add_child(catalogo)
 	der.add_child(_seccion("Sin facsimil"))
 	var ayuda := Label.new()
 	ayuda.text = "Raton sobre la proyeccion: apuntar.  T tapa, B fuente, F IFF, N selector,\nderecho/Espacio gatillo 1a, izquierdo/Intro disparo.\nO los botones del lanzador virtual de esta consola."
@@ -202,7 +228,60 @@ func mostrar_menu(escenarios: Array, previas: Dictionary, operador: String, pues
 
 
 func _al_elegir(i: int) -> void:
-	_descripcion.text = str(_escenarios[i].get("descripcion", ""))
+	var esc: Dictionary = _escenarios[i]
+	_descripcion.text = str(esc.get("descripcion", ""))
+	# Si se vuelve al mismo escenario, se recuerda lo elegido la vez anterior.
+	_eleccion = {}
+	if _opciones_previas.get("_escenario", "") == esc.get("archivo"):
+		_eleccion = (_opciones_previas.get("aeronaves", {}) as Dictionary).duplicate()
+	for k in _caja_aeronaves.get_children():
+		k.queue_free()
+	var disponibles := Config.modelos_disponibles()
+	var n := 0
+	for d in esc.get("blancos", []):
+		var indice := n
+		n += 1
+		var por_defecto := Config.modelo_para(str(d.get("tipo", "helicoptero")), str(d.get("modelo", "")))
+		var fila := VBoxContainer.new()
+		var arriba := HBoxContainer.new()
+		arriba.add_theme_constant_override("separation", 8)
+		fila.add_child(arriba)
+		var titulo := _etiqueta("%s (%s)" % [str(d.get("nombre", "Aeronave %d" % n)), "amigo" if d.get("amigo", false) else "enemigo"])
+		titulo.custom_minimum_size = Vector2(190, 0)
+		titulo.add_theme_color_override("font_color", Color(0.45, 0.75, 1.0) if d.get("amigo", false) else Color(1.0, 0.55, 0.5))
+		arriba.add_child(titulo)
+		var o := OptionButton.new()
+		o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var ids := [""]
+		o.add_item("Del escenario: " + str(por_defecto.get("nombre", "")))
+		var clase_ant := ""
+		for m in disponibles:
+			if m[2] != clase_ant:
+				clase_ant = m[2]
+				o.add_separator("Helicopteros" if clase_ant == "helicoptero" else "Aviones")
+				ids.append("")
+			o.add_item(str(m[1]))
+			ids.append(str(m[0]))
+		o.set_meta("ids", ids)
+		var actual := str(_eleccion.get(str(indice), ""))
+		o.select(maxi(ids.find(actual), 0) if actual != "" else 0)
+		arriba.add_child(o)
+		var ficha := Label.new()
+		ficha.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ficha.add_theme_font_size_override("font_size", 12)
+		ficha.add_theme_color_override("font_color", Color(0.7, 0.76, 0.7))
+		fila.add_child(ficha)
+		var mostrar := func(sel: int) -> void:
+			var id: String = ids[sel] if sel >= 0 and sel < ids.size() else ""
+			if id == "":
+				_eleccion.erase(str(indice))
+				ficha.text = Blanco.ficha(por_defecto)
+			else:
+				_eleccion[str(indice)] = id
+				ficha.text = Blanco.ficha(Config.modelo_para("", id))
+		o.item_selected.connect(mostrar)
+		mostrar.call(o.selected)
+		_caja_aeronaves.add_child(fila)
 
 
 func _opciones() -> Dictionary:
@@ -221,6 +300,7 @@ func _empezar(demostracion: bool) -> void:
 	var esc: Dictionary = _escenarios[sel[0]]
 	var o := _opciones()
 	o["_escenario"] = esc["archivo"]
+	o["aeronaves"] = _eleccion.duplicate()
 	iniciar.emit(esc, o, _nombre.text.strip_edges(), demostracion)
 
 
@@ -545,8 +625,8 @@ func _mover_camaras() -> void:
 		if d > 1.0:
 			_cam_tele.look_at(p, Vector3.UP)
 		_cam_tele.fov = clampf(rad_to_deg(2.0 * atan(obj.longitud * 2.2 / maxf(d, 1.0))), 1.0, 50.0)
-		_tele_txt.text = "TELESCOPIO%s  %s  %.1f km  alt %d m" % [" (vision nocturna)" if mundo.cielo.es_noche else "",
-				obj.nombre, d / 1000.0, int(p.y - origen.y)]
+		_tele_txt.text = "TELESCOPIO%s  %s (%s)  %.1f km  alt %d m%s" % [" (vision nocturna)" if mundo.cielo.es_noche else "",
+				obj.nombre, obj.modelo, d / 1000.0, int(p.y - origen.y), "  EVADIENDO" if obj.evadiendo and obj.vivo else ""]
 	else:
 		_cam_tele.global_transform = mundo.vista.camara.global_transform
 		_tele_txt.text = "TELESCOPIO  sin blancos"
@@ -579,7 +659,7 @@ func _al_evento(e: Dictionary) -> void:
 			col = "#ff6b5e"
 		"captura", "derribado", "iff_respuesta":
 			col = "#6fe07f"
-		"lanzamiento", "misil", "misil_enganado", "bengalas":
+		"lanzamiento", "misil", "misil_enganado", "bengalas", "evasion":
 			col = "#ffb347"
 		"aparicion":
 			col = "#8fc8ff"
@@ -625,7 +705,7 @@ func _texto_resultado(r: Dictionary) -> String:
 	for b in r["blancos"]:
 		var det := "no detectada" if b["deteccion_s"] == null else "detectada a los %.1f s" % b["deteccion_s"]
 		var res: String = "salio del area" if b["amigo"] and b["resultado"] == "escapado" else b["resultado"]
-		s.append("  - %s (%s): [b]%s[/b], %s, IFF %s" % [b["nombre"], "amigo" if b["amigo"] else "enemigo",
+		s.append("  - %s [%s] (%s): [b]%s[/b], %s, IFF %s" % [b["nombre"], str(b.get("modelo", "")), "amigo" if b["amigo"] else "enemigo",
 				res, det, str(b["iff"]).replace("_", " ")])
 	s.append("")
 	if r["errores"].is_empty():

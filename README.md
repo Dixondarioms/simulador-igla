@@ -119,6 +119,43 @@ No hace falta el lanzador ni ninguna cámara:
 
 Cada escenario trae su clima, hora y ambiente por defecto. La consola puede cambiarlos.
 
+## Aeronaves y su rendimiento
+
+En el menú de la consola, debajo de la descripción del escenario, cada aeronave tiene un desplegable para cambiarla por cualquiera de las disponibles. Al lado se muestra su ficha de rendimiento, y a la derecha está el **catálogo** para compararlas. Al elegir otra aeronave, el ejercicio usa su rendimiento, no el que decía el escenario.
+
+| Aeronave | Clase | Velocidad (m/s) | g | Firma IR | Bengalas | Alerta de misil | Radar |
+|---|---|---|---|---|---|---|---|
+| AH-64 Apache (2 modelos) | helicóptero de ataque | 75 | 3,5 | baja (supresores) | 16 | sí, 1,0 s | 10 km |
+| AH-1W SuperCobra | helicóptero de ataque | 70 | 3,0 | baja | 12 | sí, 1,5 s | 9 km |
+| Mi-24 Hind (2 modelos) | ataque y transporte | 75 | 2,5 | media | 24 | no, 3,0 s | 12 km |
+| Mi-17 | transporte | 60 | 2,0 | media | 12 | no, 3,5 s | 12 km |
+| AW101 Merlin | transporte | 70 | 2,5 | media | 16 | sí, 1,2 s | 12 km |
+| CH-47 Chinook | transporte pesado | 70 | 2,0 | alta | 12 | sí, 1,5 s | 14 km |
+| Su-33 | caza | 240 | 8 | alta | 24 | sí, 1,8 s | 20 km |
+| F-16 | caza | 250 | 9 | media | 30 | sí, 1,2 s | 18 km |
+| F/A-18F Super Hornet | caza de ataque | 230 | 7,5 | alta | 30 | sí, 1,0 s | 20 km |
+| F-22 Raptor | caza furtivo | 280 | 9 | media | 12 | sí, 0,8 s | **4 km** |
+
+Son valores públicos aproximados de referencia, no datos técnicos exactos. Se ajustan en `datos/modelos.json`.
+
+**Cómo influye el rendimiento:**
+
+- **Firma IR:** a qué distancia lo capta el buscador. Un Apache, con supresores de escape, hay que tenerlo más cerca que un Chinook.
+- **Velocidad:** cuánto tiempo hay para la secuencia antes de que salga de alcance.
+- **Reacción:** al dispararle, y pasado su tiempo de reacción, la aeronave:
+  - suelta una salva de bengalas (`blancos.pares_por_salva`);
+  - deja la ruta y **gira de través al misil con todas sus g**, bajando a ras del suelo;
+  - si sobrevive, se retira.
+
+  Las que tienen alerta de lanzamiento reaccionan antes.
+- **Maniobra:** un caza a 9 g complica mucho más al misil que un helicóptero de transporte a 2 g.
+- **Altura mínima:** hasta dónde baja. A ras del suelo puede quedar **detrás de una loma**. El buscador no capta ni sigue un blanco tapado por el terreno, y el misil lo pierde.
+- **Radar:** el alcance al que lo detecta. El F-22 aparece recién a 4 km.
+
+La probabilidad de que cada bengala engañe al misil está en `misil.prob_engano_bengala` (6% por bengala).
+
+Los rotores del Apache, el Mi-24 Hind y el Merlin giran. Los demás modelos traen el rotor fundido con el fuselaje.
+
 ## Modelos, ambientes y sonidos descargados
 
 No están en git (pesan y cada uno tiene su licencia); se copian a mano:
@@ -130,13 +167,19 @@ No están en git (pesan y cada uno tiene su licencia); se copian a mano:
 | `cielos\` | panoramas | aparecen solos en el menú |
 | `sonidos\` | `explosion_cercana`, `explosion_lejana`, `lanzamiento` (`.ogg`, `.wav` o `.mp3`) | reemplazan a los sonidos generados |
 
-Modelos que ya usa: `sukhoi_su_33_flanker_d.glb` (Su-33, enemigo por defecto) y `f16a.glb` (F-16). Cada modelo se escala solo a su largo real. En un escenario se elige con `"modelo": "f16"`.
+Cada modelo se escala solo a su largo real y se orienta con `giro_deg`. En un escenario se elige con `"modelo": "f16"`. Los ids son `su33`, `f16`, `fa18`, `f22`, `ah64`, `ah64b`, `ah1w`, `mi24`, `mi24b`, `mi17`, `merlin` y `ch47`. Para comprobar la orientación de un modelo nuevo:
+
+```bat
+Godot_v4.7.2-stable_win64_console.exe --path . --resolution 400x300 -s pruebas/ver_aeronaves.gd -- carpeta_salida
+```
+
+Esto deja una planta y una vista de tres cuartos de cada modelo: la nariz tiene que apuntar a la bola roja. `pruebas/ver_rotores.gd` comprueba que los rotores giren sobre su eje.
 
 Después de agregar modelos, correr `importar_modelos.bat` para que carguen rápido. Sin importar también funcionan, pero tardan más en cargar.
 
 ### Recomendado descargar (opcional)
 
-- **Un helicóptero** en `.glb` (Sketchfab, descarga gratuita), por ejemplo "Mi-24 Hind", "Mi-17", "UH-60 Black Hawk" o "Bell UH-1 Huey". Guardarlo como `modelos\helicoptero.glb`. Si no se ve de frente, ajustar `giro_deg` en `datos/modelos.json` (0, 90, -90 o 180). Mientras no esté, se usa uno hecho con piezas simples.
+- **Más aeronaves** en `.glb` (Sketchfab, descarga gratuita). Se agregan en `datos/modelos.json` con su rendimiento y se verifican con `pruebas/ver_aeronaves.gd`.
 - **Sonidos reales de explosión**, por ejemplo de Pixabay o Freesound buscando "distant explosion" y "explosion". Guardarlos como `sonidos\explosion_lejana.ogg` y `sonidos\explosion_cercana.ogg`.
 - **Cielos HDRI** de Poly Haven (gratuitos), por ejemplo buscando "puresky", en `.hdr` 4K. Van en `cielos\`.
 
@@ -229,6 +272,7 @@ Godot_v4.7.2-stable_win64_console.exe --headless --fixed-fps 60 --path . -- --es
 Con ventana se pueden guardar capturas de la proyección y de la consola:
 
 ```
+--aeronaves=0:f22,1:ch47      (aeronave de cada blanco, por índice)
 --captura=proy.png --captura-consola=cons.png --captura-t=70
 --captura-serie=carpeta/base --captura-tiempos=56,58,62
 ```

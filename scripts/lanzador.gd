@@ -36,6 +36,7 @@ var _t_recarga := -1.0
 
 func iniciar(m) -> void:
 	mundo = m
+	buscador.terreno = m.terreno
 	misiles_restantes = int(m.escenario.get("misiles", 1))
 	tubo_cargado = misiles_restantes > 0
 	buscador.modo_encuentro = Entrada.apretado("modo")

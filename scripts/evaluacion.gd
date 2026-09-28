@@ -69,7 +69,7 @@ func resumen(abortado: bool) -> Dictionary:
 		if not b.amigo and b.t_aparicion >= 0.0 and (primera_enemiga < 0.0 or b.t_aparicion < primera_enemiga):
 			primera_enemiga = b.t_aparicion
 		blancos.append({
-			"nombre": b.nombre, "tipo": b.tipo, "amigo": b.amigo, "resultado": resultado,
+			"nombre": b.nombre, "tipo": b.tipo, "modelo": b.modelo, "amigo": b.amigo, "resultado": resultado,
 			"aparicion_s": snappedf(b.t_aparicion, 0.1),
 			"deteccion_s": snappedf(b.t_deteccion - b.t_aparicion, 0.1) if b.t_deteccion >= 0.0 else null,
 			"iff": b.respuesta_iff if b.interrogado else "sin interrogar",

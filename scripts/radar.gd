@@ -67,7 +67,9 @@ func _barrer(desde: float, hasta: float) -> void:
 			continue
 		var dist := Vector2(v.x, v.z).length()
 		var agl: float = b.global_position.y - mundo.terreno.altura(b.global_position.x, b.global_position.z)
-		if dist > alcance_m * 1.05 or (agl < 60.0 and dist > 6000.0):
+		# Cada aeronave se ve hasta su propio alcance (un furtivo, muy cerca), y
+		# las que vuelan a ras del suelo se pierden entre los ecos del terreno.
+		if dist > alcance_m * 1.05 or dist > b.radar_m or (agl < 60.0 and dist > 6000.0):
 			continue
 		var id: int = b.get_instance_id()
 		if not _trazas.has(id):
@@ -154,6 +156,8 @@ func _draw() -> void:
 			draw_line(ult, ult + vel * 30.0 * escala, Color(col, 0.7), 1.0)   # donde estara en 30 s
 		var rumbo := int(round(fmod(rad_to_deg(atan2(vel.x, -vel.y)) + 360.0, 360.0)))
 		var etiqueta := "T%02d %s" % [t["n"], ("AMIGO" if amigo else "HOSTIL") if mostrar_clase else ""]
+		if mostrar_clase and b != null and is_instance_valid(b):
+			etiqueta += " " + str(b.modelo)
 		var linea2 := "%.1f km  %d m" % [(ecos[-1][0] as Vector2).length() / 1000.0, int(t.get("alt", 0.0))]
 		var linea3 := "%d m/s  %03d" % [int(vel.length()), rumbo]
 		draw_string(fuente, ult + Vector2(9, -6), etiqueta, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)

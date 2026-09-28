@@ -38,18 +38,6 @@ func ambientes_disponibles() -> Array:
 	return r
 
 
-## El modelo de una aeronave: el que pide el escenario o el de su clase.
-func modelo_para(tipo: String, pedido: String) -> Dictionary:
-	var id := pedido
-	if id == "" or not modelos.has(id):
-		id = str(modelos.get("_por_defecto", {}).get(tipo, ""))
-	var m: Dictionary = modelos.get(id, {})
-	var archivo := str(m.get("archivo", ""))
-	if archivo == "" or not (ResourceLoader.exists(archivo) or FileAccess.file_exists(ProjectSettings.globalize_path(archivo))):
-		return {}
-	return m
-
-
 ## Un valor por su ruta con puntos: valor("buscador.campo_deg", 1.5).
 func valor(ruta: String, defecto: Variant = null) -> Variant:
 	var nodo: Variant = p
@@ -66,6 +54,37 @@ func num(ruta: String, defecto: float = 0.0) -> float:
 
 func si(ruta: String, defecto: bool = false) -> bool:
 	return bool(valor(ruta, defecto))
+
+
+## El modelo de una aeronave: el que pide el escenario (o la consola), si no
+## el de su clase por defecto, y si tampoco esta el hecho con piezas. Lleva
+## ademas "_id" con su clave.
+func modelo_para(tipo: String, pedido: String) -> Dictionary:
+	for id in [pedido, str(modelos.get("_por_defecto", {}).get(tipo, "")), tipo + "_simple",
+			"avion_simple" if tipo == "avion" else "helicoptero_simple"]:
+		if _modelo_disponible(id):
+			var m: Dictionary = modelos[id].duplicate()
+			m["_id"] = id
+			return m
+	return {"_id": "", "clase": tipo, "nombre": tipo.capitalize(), "archivo": "", "rendimiento": {}}
+
+
+## Las aeronaves que se pueden usar: [[id, nombre, clase], ...], primero los
+## helicopteros y despues los aviones.
+func modelos_disponibles() -> Array:
+	var r := []
+	for clase in ["helicoptero", "avion"]:
+		for id in modelos:
+			if _modelo_disponible(str(id)) and str(modelos[id].get("clase", "")) == clase:
+				r.append([id, str(modelos[id].get("nombre", id)), clase])
+	return r
+
+
+func _modelo_disponible(id: String) -> bool:
+	if id == "" or id.begins_with("_") or not modelos.has(id):
+		return false
+	var archivo := str(modelos[id].get("archivo", ""))
+	return archivo == "" or ResourceLoader.exists(archivo) or FileAccess.file_exists(ProjectSettings.globalize_path(archivo))
 
 
 ## Todos los escenarios, ordenados por nombre de archivo. Cada uno lleva

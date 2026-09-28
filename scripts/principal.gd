@@ -15,6 +15,7 @@ extends Node
 ##                             empieza asi (o se llama asi)
 ##   --operador=Nombre
 ##   --clima=nublado --hora=atardecer --ambiente=cumbre --panorama=x.jpg
+##   --aeronaves=0:f22,1:ch47  aeronave de cada blanco (indice:modelo)
 ##   --autoprueba              el piloto automatico hace la secuencia
 ##   --salir-al-terminar       cierra al acabar e imprime el resumen
 ##   --captura=ruta.png --captura-t=8   guarda la proyeccion a los 8 s
@@ -57,6 +58,14 @@ func _ready() -> void:
 	for k in ["clima", "hora", "ambiente", "panorama"]:
 		if _args.has(k):
 			_ultimas_opc[k] = _args[k]
+	if _args.has("aeronaves"):
+		# --aeronaves=0:f22,1:ch47  (indice del blanco en el escenario : modelo)
+		var el := {}
+		for par in str(_args["aeronaves"]).split(",", false):
+			var kv := par.split(":")
+			if kv.size() == 2:
+				el[kv[0]] = kv[1]
+		_ultimas_opc["aeronaves"] = el
 	if _args.has("calibrar"):
 		_calibrar(_ultimas_opc)
 	elif _args.has("escenario"):

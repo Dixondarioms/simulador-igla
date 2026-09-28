@@ -4,6 +4,16 @@ extends Node3D
 ## mucho, de frente poco. Eso obliga al operador a elegir el modo del selector
 ## y el momento del disparo.
 ##
+## Cada modelo (datos/modelos.json) trae su rendimiento: velocidad, g de
+## maniobra, firma infrarroja, bengalas, si tiene alerta de lanzamiento de
+## misil y cuanto tarda en reaccionar, altura minima y a que distancia la ve
+## el radar. Cuando le disparan, pasado su tiempo de reaccion:
+##  - suelta bengalas (si le quedan);
+##  - deja la ruta y gira de traves al misil con todas sus g, bajando a ras
+##    del suelo: un caza a 9 g le saca el cuerpo al misil mucho mejor que un
+##    helicoptero de transporte a 2 g;
+##  - si sale con vida, se retira y abandona la zona.
+##
 ## La ruta del escenario va en metros: [este, norte, altura sobre el suelo].
 ## El puesto de tiro esta en el origen mirando al norte (-Z en Godot).
 
@@ -24,8 +34,18 @@ var firma_base := 0.7
 var aspecto_frente := 0.5
 var longitud := 17.0
 var envergadura := 12.0
-var modelo := ""               # id en datos/modelos.json ("" = hecho con piezas)
+var id_modelo := ""
+var modelo := ""               # nombre para mostrar ("Mi-24 Hind")
+var rol := ""
 var bengalas_restantes := 0
+
+# Rendimiento (datos/modelos.json).
+var velocidad_max_mps := 80.0
+var g_max := 3.0
+var alerta_misil := false
+var reaccion_s := 2.0
+var altura_min_m := 20.0
+var radar_m := 12000.0
 
 var velocidad := Vector3.ZERO
 var activo := false          # ya aparecio
@@ -38,12 +58,18 @@ var interrogado := false
 var respuesta_iff := ""
 var es_bengala := false
 var amenazado := false       # hay un misil en camino
+var evadiendo := false       # dejo la ruta: maniobra evasiva o retirada
 
 var _curva := Curve3D.new()
 var _recorrido := 0.0
 var _t_amenaza := 0.0
 var _proxima_bengala := 0.0
-var _rotores: Array = []     # [nodo, eje, rad/s]
+var _pares_salva := 0        # pares de bengalas que quedan en la salva actual
+var _misil_visto = null      # el misil al que ya se le solto la salva
+var _vel_ev := Vector3.ZERO
+var _t_ev := 0.0
+var _alabeo := 0.0
+var _rotores: Array = []     # [nodo, eje en el sistema del padre, rad/s]
 var _caida := Vector3.ZERO
 var _giro_caida := Vector3.ZERO
 var _humo = null
@@ -51,22 +77,41 @@ var _cuerpo: Node3D
 var _luces: Array = []       # [nodo, fase] de las luces de navegacion
 
 
+## d: el blanco del escenario. Si trae "_consola": true, el instructor eligio
+## otra aeronave en la consola y manda el rendimiento de esa (velocidad,
+## bengalas) aunque el escenario diga otra cosa.
 func configurar(d: Dictionary, m, indice: int) -> void:
 	mundo = m
-	tipo = str(d.get("tipo", "helicoptero"))
-	nombre = str(d.get("nombre", "%s %d" % [tipo.capitalize(), indice + 1]))
+	var de_consola := bool(d.get("_consola", false))
+	var md := Config.modelo_para(str(d.get("tipo", "helicoptero")), str(d.get("modelo", "")))
+	var r: Dictionary = md.get("rendimiento", {})
+	id_modelo = str(md.get("_id", ""))
+	tipo = str(md.get("clase", d.get("tipo", "helicoptero")))
+	modelo = str(md.get("nombre", tipo.capitalize()))
+	rol = str(md.get("rol", ""))
+	nombre = str(d.get("nombre", "%s %d" % [modelo, indice + 1]))
 	amigo = bool(d.get("amigo", false))
-	velocidad_mps = float(d.get("velocidad_mps", 220.0 if tipo == "avion" else 60.0))
 	retardo_s = float(d.get("retardo_s", 0.0))
-	firma_base = float(d.get("firma", Config.valor("blancos.firma." + tipo, 0.7)))
-	aspecto_frente = Config.num("blancos.aspecto_frente." + tipo, 0.5)
-	longitud = Config.num("blancos.longitud_m." + tipo, 17.0)
-	bengalas_restantes = int(d.get("bengalas", 0))
+	velocidad_mps = float(r.get("velocidad_mps", 220.0 if tipo == "avion" else 60.0))
+	if d.has("velocidad_mps") and not de_consola:
+		velocidad_mps = float(d["velocidad_mps"])
+	velocidad_max_mps = maxf(float(r.get("velocidad_max_mps", velocidad_mps * 1.2)), velocidad_mps)
+	g_max = float(r.get("g_max", 3.0))
+	firma_base = float(d.get("firma", r.get("firma", 0.7)))
+	aspecto_frente = float(r.get("aspecto_frente", 0.5))
+	alerta_misil = bool(r.get("alerta_misil", false))
+	reaccion_s = float(r.get("reaccion_s", 2.0))
+	altura_min_m = float(r.get("altura_min_m", 20.0))
+	radar_m = float(r.get("radar_km", 12.0)) * 1000.0
+	bengalas_restantes = int(r.get("bengalas", 0))
+	if d.has("bengalas") and not de_consola:
+		bengalas_restantes = int(d["bengalas"])
+	longitud = float(md.get("longitud_m", 17.0 if tipo == "helicoptero" else 15.0))
 	var puntos: Array[Vector3] = []
 	for p in d.get("ruta", []):
 		var x := float(p[0])
 		var z := -float(p[1])
-		puntos.append(Vector3(x, m.terreno.altura(x, z) + float(p[2]), z))
+		puntos.append(Vector3(x, m.terreno.altura(x, z) + maxf(float(p[2]), altura_min_m), z))
 	for i in puntos.size():
 		var antes := puntos[maxi(i - 1, 0)]
 		var despues := puntos[mini(i + 1, puntos.size() - 1)]
@@ -74,7 +119,7 @@ func configurar(d: Dictionary, m, indice: int) -> void:
 		_curva.add_point(puntos[i], -tangente, tangente)
 	_curva.bake_interval = 5.0
 	visible = false
-	_construir_modelo(str(d.get("modelo", "")))
+	_construir_modelo(md)
 	_luces_navegacion()
 	if not puntos.is_empty():
 		position = puntos[0]
@@ -88,7 +133,13 @@ func _physics_process(dt: float) -> void:
 			_aparecer()
 		return
 	if vivo:
-		_volar(dt)
+		for r in _rotores:
+			(r[0] as Node3D).rotate(r[1], r[2] * dt)
+		_parpadear()
+		if evadiendo:
+			_evadir(dt)
+		else:
+			_volar(dt)
 	else:
 		_caer(dt)
 
@@ -109,6 +160,19 @@ func firma_hacia(punto: Vector3) -> float:
 func aspecto_deg(punto: Vector3) -> float:
 	var hacia := (punto - global_position).normalized()
 	return rad_to_deg((-global_transform.basis.z).angle_to(hacia))
+
+
+## Resumen del rendimiento para la consola.
+static func ficha(md: Dictionary) -> String:
+	var r: Dictionary = md.get("rendimiento", {})
+	var f := float(r.get("firma", 0.7))
+	var ir := "IR baja" if f < 0.6 else ("IR media" if f < 0.95 else "IR alta")
+	var alerta := "alerta de misil (reacciona en %.1f s)" % float(r.get("reaccion_s", 0)) if bool(r.get("alerta_misil", false)) \
+			else "sin alerta de misil (reacciona en %.1f s)" % float(r.get("reaccion_s", 0))
+	return "%s, %s. %d m/s (max %d), %.1f g, %s, %d bengalas, %s, radar %d km" % [
+		str(md.get("clase", "")), str(md.get("rol", "")), int(r.get("velocidad_mps", 0)),
+		int(r.get("velocidad_max_mps", 0)), float(r.get("g_max", 0)), ir, int(r.get("bengalas", 0)),
+		alerta, int(r.get("radar_km", 0))]
 
 
 func impactado() -> void:
@@ -138,7 +202,7 @@ func _aparecer() -> void:
 	var adelante := _punto(minf(30.0, _curva.get_baked_length()))
 	if adelante.distance_to(position) > 0.1:
 		basis = Basis.looking_at((adelante - position).normalized(), Vector3.UP)
-	mundo.evaluacion.registrar("aparicion", nombre, {"tipo": tipo, "amigo": amigo})
+	mundo.evaluacion.registrar("aparicion", nombre, {"tipo": tipo, "modelo": modelo, "amigo": amigo})
 
 
 func _volar(dt: float) -> void:
@@ -156,21 +220,99 @@ func _volar(dt: float) -> void:
 	if dir.length() > 0.5:
 		var nueva := Basis.looking_at(dir.normalized(), Vector3.UP)
 		basis = basis.orthonormalized().slerp(nueva, minf(1.0, dt * 3.0))
-	for r in _rotores:
-		(r[0] as Node3D).rotate_object_local(r[1], r[2] * dt)
-	_parpadear()
-	if amenazado and bengalas_restantes > 0:
+	if amenazado:
 		_t_amenaza += dt
-		if _t_amenaza >= Config.num("blancos.reaccion_bengalas_s", 1.5) and mundo.tiempo >= _proxima_bengala:
-			_proxima_bengala = mundo.tiempo + Config.num("blancos.intervalo_bengalas_s", 0.6)
-			for lado in [-1.0, 1.0]:
-				if bengalas_restantes <= 0:
-					break
-				bengalas_restantes -= 1
-				var v: Vector3 = velocidad * 0.6 + global_transform.basis.x * lado * 25.0 + Vector3.DOWN * 10.0
-				mundo.agregar_bengala(Bengala.new(), global_position + Vector3.DOWN * 1.5, v)
-			if bengalas_restantes <= 0 or _t_amenaza > 1.0:
-				mundo.evaluacion.registrar("bengalas", nombre)
+		if _t_amenaza >= reaccion_s:
+			_empezar_evasion()
+
+
+## Pasado el tiempo de reaccion: deja la ruta y maniobra.
+func _empezar_evasion() -> void:
+	evadiendo = true
+	_vel_ev = velocidad if velocidad.length() > 1.0 else -basis.z * velocidad_mps
+	_t_ev = 0.0
+	mundo.evaluacion.registrar("evasion", nombre, {"modelo": modelo, "g": g_max,
+			"con_alerta": alerta_misil, "bengalas": bengalas_restantes})
+
+
+func _misil_amenaza():
+	for mi in mundo.misiles:
+		if is_instance_valid(mi) and not mi.terminado and mi.blanco_original == self:
+			return mi
+	return null
+
+
+## Con el misil en el aire: de traves a el (le obliga a girar lo mas
+## posible) y hacia el suelo. Sin misil: se retira, alejandose del puesto.
+func _evadir(dt: float) -> void:
+	_t_ev += dt
+	var pos := global_position
+	var agl: float = pos.y - mundo.terreno.altura(pos.x, pos.z)
+	var v := _vel_ev.length()
+	var misil = _misil_amenaza()
+	var deseo: Vector3
+	if misil != null:
+		var los: Vector3 = pos - misil.global_position
+		los.y = 0.0
+		var lateral := Vector3(-los.z, 0.0, los.x).normalized()
+		if lateral.dot(_vel_ev) < 0.0:
+			lateral = -lateral
+		deseo = lateral
+		deseo.y = clampf((altura_min_m + 5.0 - agl) / 150.0, -0.6, 0.25)
+		# Una salva de unos pocos pares por cada misil, como un dispensador.
+		if misil != _misil_visto:
+			_misil_visto = misil
+			_pares_salva = int(Config.num("blancos.pares_por_salva", 3))
+		_soltar_bengalas()
+	else:
+		amenazado = false
+		var fuera := Vector3(pos.x, 0.0, pos.z).normalized()
+		deseo = fuera
+		var crucero := altura_min_m * 4.0
+		deseo.y = clampf((crucero - agl) / 300.0, -0.3, 0.3)
+		if Vector2(pos.x, pos.z).length() > 14000.0 or _t_ev > 120.0:
+			_terminar("escapado")
+			return
+	deseo = deseo.normalized()
+	# Giro limitado por las g: w = g * 9.8 / v.
+	var w_max := g_max * 9.8 / maxf(v, 10.0)
+	var dir := _vel_ev.normalized()
+	var ang := dir.angle_to(deseo)
+	var nuevo := dir
+	if ang > 0.0001:
+		nuevo = dir.slerp(deseo, minf(1.0, w_max * dt / ang))
+	var giro := nuevo.cross(dir).y   # signo del giro horizontal
+	v = move_toward(v, velocidad_max_mps, 8.0 * dt)
+	_vel_ev = nuevo * v
+	var antes := position
+	position += _vel_ev * dt
+	var suelo: float = mundo.terreno.altura(position.x, position.z) + altura_min_m * 0.6
+	if position.y < suelo:
+		position.y = suelo
+		_vel_ev.y = maxf(_vel_ev.y, 0.0)
+	velocidad = (position - antes) / dt
+	# Alabeo en el giro: un caza se pone casi de canto, un helicoptero poco.
+	var tasa := minf(ang, w_max * dt) / dt
+	var alabeo_max := deg_to_rad(80.0 if tipo == "avion" else 35.0)
+	var objetivo := clampf(atan(tasa * v / 9.8), 0.0, alabeo_max) * signf(giro)
+	_alabeo = lerpf(_alabeo, objetivo, minf(1.0, dt * 3.0))
+	if _vel_ev.length() > 1.0:
+		var arriba := Vector3.UP if absf(nuevo.y) < 0.98 else Vector3.FORWARD
+		basis = Basis.looking_at(nuevo, arriba) * Basis(Vector3.FORWARD, _alabeo)
+
+
+func _soltar_bengalas() -> void:
+	if bengalas_restantes <= 0 or _pares_salva <= 0 or mundo.tiempo < _proxima_bengala:
+		return
+	_pares_salva -= 1
+	_proxima_bengala = mundo.tiempo + Config.num("blancos.intervalo_bengalas_s", 0.6)
+	for lado in [-1.0, 1.0]:
+		if bengalas_restantes <= 0:
+			break
+		bengalas_restantes -= 1
+		var v: Vector3 = velocidad * 0.6 + global_transform.basis.x * lado * 25.0 + Vector3.DOWN * 10.0
+		mundo.agregar_bengala(Bengala.new(), global_position + Vector3.DOWN * 1.5, v)
+	mundo.evaluacion.registrar("bengalas", nombre, {"quedan": bengalas_restantes})
 
 
 func _caer(dt: float) -> void:
@@ -207,23 +349,25 @@ func _terminar(por: String) -> void:
 
 func _punto(s: float) -> Vector3:
 	var p := _curva.sample_baked(s, true)
-	p.y = maxf(p.y, mundo.terreno.altura(p.x, p.z) + Config.num("blancos.altura_minima_m", 20.0))
+	p.y = maxf(p.y, mundo.terreno.altura(p.x, p.z) + altura_min_m)
 	return p
 
 
 # --------------------------------------------------------------- modelo ---
-# Si hay un modelos/<tipo>.glb se usa ese (mirando a -Z, en metros). Si no,
-# se arma uno con piezas simples: a 2 km lo que importa es la silueta.
+# El modelo descargado (datos/modelos.json) mirando a -Z y a su largo real;
+# si el archivo no esta, uno hecho con piezas simples: a 2 km lo que importa
+# es la silueta.
 
-func _construir_modelo(pedido: String) -> void:
+func _construir_modelo(md: Dictionary) -> void:
 	var cuerpo: Node3D = null
-	var m := Config.modelo_para(tipo, pedido)
-	if not m.is_empty():
-		cuerpo = Modelos.aeronave(str(m["archivo"]), float(m.get("giro_deg", 0.0)), float(m.get("longitud_m", longitud)))
+	var archivo := str(md.get("archivo", ""))
+	if archivo != "":
+		cuerpo = Modelos.aeronave(archivo, float(md.get("giro_deg", 0.0)), longitud,
+				md.get("excluir", []), md.get("rotores", []))
 		if cuerpo != null:
-			longitud = float(m.get("longitud_m", longitud))
 			envergadura = float(cuerpo.get_meta("envergadura", longitud * 0.7))
-			modelo = str(m.get("nombre", pedido))
+			for r in cuerpo.get_meta("rotores", []):
+				_rotores.append(r)
 	if cuerpo == null:
 		cuerpo = _avion() if tipo == "avion" else _helicoptero()
 		envergadura = 13.0 if tipo == "avion" else 15.0

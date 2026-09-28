@@ -1,25 +1,103 @@
 {
-  "_nota": "Modelos de aeronaves. Los .glb van en modelos/ (no estan en git). giro_deg: lo que hay que girar el modelo para que la nariz mire al frente (-Z). longitud_m: largo real; el modelo se escala a eso. Si el archivo no esta, se usa uno hecho con piezas simples.",
+  "_nota": "Aeronaves. Los .glb van en modelos/ (no estan en git). giro_deg: lo que hay que girar el modelo para que la nariz mire al frente (-Z). longitud_m: largo real (con rotores); el modelo se escala a eso. excluir: nodos a quitar. rotores: [nodo, 'arriba'|'lado', rad/s]. rendimiento: valores publicos aproximados de referencia, ajustables por el instructor (no son datos tecnicos exactos).",
+  "_rendimiento": {
+    "velocidad_mps": "crucero, la de los escenarios",
+    "velocidad_max_mps": "a la que acelera al evadir",
+    "g_max": "g de la maniobra evasiva (giro cerrado)",
+    "firma": "calor visto de cola (1 = reactor tipico); de frente se multiplica por aspecto_frente",
+    "bengalas": "cantidad de bengalas que lleva",
+    "alerta_misil": "tiene sensor de alerta de lanzamiento (MAWS)",
+    "reaccion_s": "segundos desde el lanzamiento hasta que evade y suelta bengalas",
+    "altura_min_m": "lo mas bajo que vuela sobre el terreno (y a donde baja al evadir)",
+    "radar_km": "a que distancia lo detecta el radar de vigilancia"
+  },
+  "_por_defecto": { "avion": "su33", "helicoptero": "mi24" },
+
   "su33": {
-    "nombre": "Su-33",
-    "clase": "avion",
-    "archivo": "res://modelos/sukhoi_su_33_flanker_d.glb",
-    "giro_deg": -90,
-    "longitud_m": 21.9
+    "nombre": "Su-33", "clase": "avion", "rol": "caza embarcado",
+    "archivo": "res://modelos/sukhoi_su_33_flanker_d.glb", "giro_deg": -90, "longitud_m": 21.9,
+    "rendimiento": { "velocidad_mps": 240, "velocidad_max_mps": 330, "g_max": 8.0, "firma": 1.15, "aspecto_frente": 0.3,
+      "bengalas": 24, "alerta_misil": true, "reaccion_s": 1.8, "altura_min_m": 60, "radar_km": 20 }
   },
   "f16": {
-    "nombre": "F-16",
-    "clase": "avion",
-    "archivo": "res://modelos/f16a.glb",
-    "giro_deg": 0,
-    "longitud_m": 15.0
+    "nombre": "F-16", "clase": "avion", "rol": "caza",
+    "archivo": "res://modelos/f16a.glb", "giro_deg": 0, "longitud_m": 15.0,
+    "rendimiento": { "velocidad_mps": 250, "velocidad_max_mps": 380, "g_max": 9.0, "firma": 0.9, "aspecto_frente": 0.3,
+      "bengalas": 30, "alerta_misil": true, "reaccion_s": 1.2, "altura_min_m": 60, "radar_km": 18 }
   },
-  "helicoptero": {
-    "nombre": "Helicoptero",
-    "clase": "helicoptero",
-    "archivo": "res://modelos/helicoptero.glb",
-    "giro_deg": 0,
-    "longitud_m": 18.0
+  "fa18": {
+    "nombre": "F/A-18F Super Hornet", "clase": "avion", "rol": "caza de ataque",
+    "archivo": "res://modelos/boeing_fa-18f_super_hornet_-_free.glb", "giro_deg": 90, "longitud_m": 18.3,
+    "rendimiento": { "velocidad_mps": 230, "velocidad_max_mps": 350, "g_max": 7.5, "firma": 1.0, "aspecto_frente": 0.3,
+      "bengalas": 30, "alerta_misil": true, "reaccion_s": 1.0, "altura_min_m": 60, "radar_km": 20 }
   },
-  "_por_defecto": { "avion": "su33", "helicoptero": "helicoptero" }
+  "f22": {
+    "nombre": "F-22 Raptor", "clase": "avion", "rol": "caza furtivo",
+    "archivo": "res://modelos/f-22_raptor_-_fighter_jet_-_free.glb", "giro_deg": 90, "longitud_m": 18.9,
+    "rendimiento": { "velocidad_mps": 280, "velocidad_max_mps": 420, "g_max": 9.0, "firma": 0.6, "aspecto_frente": 0.25,
+      "bengalas": 12, "alerta_misil": true, "reaccion_s": 0.8, "altura_min_m": 80, "radar_km": 4 }
+  },
+  "ah64": {
+    "nombre": "AH-64 Apache", "clase": "helicoptero", "rol": "ataque",
+    "archivo": "res://modelos/ah-64_apache.glb", "giro_deg": 180, "longitud_m": 17.7,
+    "rotores": [["main_rotor", "arriba", 30.0], ["tail_rotor", "lado", 70.0]],
+    "rendimiento": { "velocidad_mps": 75, "velocidad_max_mps": 82, "g_max": 3.5, "firma": 0.45, "aspecto_frente": 0.75,
+      "bengalas": 16, "alerta_misil": true, "reaccion_s": 1.0, "altura_min_m": 15, "radar_km": 10 }
+  },
+  "ah64b": {
+    "nombre": "AH-64 Apache (modelo 2)", "clase": "helicoptero", "rol": "ataque",
+    "archivo": "res://modelos/ah-64_helicopter.glb", "giro_deg": 180, "longitud_m": 17.7, "excluir": ["Plane"],
+    "rendimiento": { "velocidad_mps": 75, "velocidad_max_mps": 82, "g_max": 3.5, "firma": 0.45, "aspecto_frente": 0.75,
+      "bengalas": 16, "alerta_misil": true, "reaccion_s": 1.0, "altura_min_m": 15, "radar_km": 10 }
+  },
+  "ah1w": {
+    "nombre": "AH-1W SuperCobra", "clase": "helicoptero", "rol": "ataque",
+    "archivo": "res://modelos/ah-1w_supercobra_attack_helicopter.glb", "giro_deg": 180, "longitud_m": 17.7,
+    "rendimiento": { "velocidad_mps": 70, "velocidad_max_mps": 78, "g_max": 3.0, "firma": 0.55, "aspecto_frente": 0.7,
+      "bengalas": 12, "alerta_misil": true, "reaccion_s": 1.5, "altura_min_m": 15, "radar_km": 9 }
+  },
+  "mi24": {
+    "nombre": "Mi-24 Hind", "clase": "helicoptero", "rol": "ataque y transporte",
+    "archivo": "res://modelos/hind_attack_helicopter.glb", "giro_deg": 180, "longitud_m": 21.3,
+    "rotores": [["rotorblades_low", "arriba", 26.0], ["tailrotorblades_low", "lado", 60.0]],
+    "rendimiento": { "velocidad_mps": 75, "velocidad_max_mps": 90, "g_max": 2.5, "firma": 0.8, "aspecto_frente": 0.6,
+      "bengalas": 24, "alerta_misil": false, "reaccion_s": 3.0, "altura_min_m": 25, "radar_km": 12 }
+  },
+  "mi24b": {
+    "nombre": "Mi-24 (modelo 2)", "clase": "helicoptero", "rol": "ataque y transporte",
+    "archivo": "res://modelos/mi-24_helicopter_free.glb", "giro_deg": 90, "longitud_m": 21.3,
+    "rendimiento": { "velocidad_mps": 75, "velocidad_max_mps": 90, "g_max": 2.5, "firma": 0.8, "aspecto_frente": 0.6,
+      "bengalas": 24, "alerta_misil": false, "reaccion_s": 3.0, "altura_min_m": 25, "radar_km": 12 }
+  },
+  "mi17": {
+    "nombre": "Mi-17", "clase": "helicoptero", "rol": "transporte",
+    "archivo": "res://modelos/mil_mi-17.glb", "giro_deg": 180, "longitud_m": 25.3,
+    "rendimiento": { "velocidad_mps": 60, "velocidad_max_mps": 70, "g_max": 2.0, "firma": 0.9, "aspecto_frente": 0.6,
+      "bengalas": 12, "alerta_misil": false, "reaccion_s": 3.5, "altura_min_m": 30, "radar_km": 12 }
+  },
+  "merlin": {
+    "nombre": "AW101 Merlin", "clase": "helicoptero", "rol": "transporte",
+    "archivo": "res://modelos/merlin_mk2_helicopter.glb", "giro_deg": -90, "longitud_m": 22.8,
+    "rotores": [["Low-Prop", "arriba", 26.0], ["Low-BackPropHolder", "lado", 60.0]],
+    "rendimiento": { "velocidad_mps": 70, "velocidad_max_mps": 85, "g_max": 2.5, "firma": 0.75, "aspecto_frente": 0.6,
+      "bengalas": 16, "alerta_misil": true, "reaccion_s": 1.2, "altura_min_m": 25, "radar_km": 12 }
+  },
+  "ch47": {
+    "nombre": "CH-47 Chinook", "clase": "helicoptero", "rol": "transporte pesado",
+    "archivo": "res://modelos/boeing_ch-47_chinook_military_transport_aircraft.glb", "giro_deg": 0, "longitud_m": 30.1,
+    "rendimiento": { "velocidad_mps": 70, "velocidad_max_mps": 85, "g_max": 2.0, "firma": 1.1, "aspecto_frente": 0.7,
+      "bengalas": 12, "alerta_misil": true, "reaccion_s": 1.5, "altura_min_m": 30, "radar_km": 14 }
+  },
+  "helicoptero_simple": {
+    "nombre": "Helicoptero generico (piezas)", "clase": "helicoptero", "rol": "generico",
+    "archivo": "",
+    "rendimiento": { "velocidad_mps": 60, "velocidad_max_mps": 75, "g_max": 2.5, "firma": 0.7, "aspecto_frente": 0.6,
+      "bengalas": 0, "alerta_misil": false, "reaccion_s": 3.0, "altura_min_m": 20, "radar_km": 12 }
+  },
+  "avion_simple": {
+    "nombre": "Avion generico (piezas)", "clase": "avion", "rol": "generico",
+    "archivo": "",
+    "rendimiento": { "velocidad_mps": 220, "velocidad_max_mps": 300, "g_max": 6.0, "firma": 1.0, "aspecto_frente": 0.3,
+      "bengalas": 0, "alerta_misil": false, "reaccion_s": 3.0, "altura_min_m": 60, "radar_km": 18 }
+  }
 }

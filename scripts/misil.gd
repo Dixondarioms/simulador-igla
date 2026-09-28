@@ -145,7 +145,9 @@ func _guiado() -> Vector3:
 		_perder()
 		return Vector3.ZERO
 	var r: Vector3 = objetivo.global_position - global_position
-	if rad_to_deg(r.angle_to(velocidad)) > _n("angulo_buscador_deg", 40.0):
+	# Fuera del campo de su buscador, o tapado por una loma: lo pierde.
+	var tapado: bool = r.length() > 100.0 and not mundo.terreno.linea_libre(global_position, objetivo.global_position)
+	if rad_to_deg(r.angle_to(velocidad)) > _n("angulo_buscador_deg", 40.0) or tapado:
 		_perder()
 		return Vector3.ZERO
 	var vrel: Vector3 = objetivo.velocidad - velocidad
