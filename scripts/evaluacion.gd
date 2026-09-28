@@ -62,10 +62,12 @@ func resumen(abortado: bool) -> Dictionary:
 		grave = grave or e["gravedad"] == "grave"
 	var blancos := []
 	var primera_enemiga := -1.0
+	var sin_derribar := PackedStringArray()   # enemigos que escaparon o seguian en vuelo
 	for b in mundo.blancos:
 		var resultado: String = b.motivo if b.motivo != "" else ("sin aparecer" if not b.activo else "en vuelo")
 		if not b.amigo and resultado != "derribado":
 			puntaje -= float(pen.get("escapado", 30))
+			sin_derribar.append(str(b.nombre))
 		if not b.amigo and b.t_aparicion >= 0.0 and (primera_enemiga < 0.0 or b.t_aparicion < primera_enemiga):
 			primera_enemiga = b.t_aparicion
 		blancos.append({
@@ -84,6 +86,17 @@ func resumen(abortado: bool) -> Dictionary:
 	if grave:
 		puntaje = 0.0
 	puntaje = clampf(puntaje, 0.0, 100.0)
+	# Por que no aprueba (vacio = aprobado). Un enemigo sin derribar reprueba
+	# siempre, aunque el puntaje alcance: la mision es que no pase.
+	var motivos := PackedStringArray()
+	if abortado:
+		motivos.append("ejercicio terminado antes de tiempo")
+	if grave:
+		motivos.append("error grave (disparo contra aeronave amiga)")
+	if not sin_derribar.is_empty() and Config.si("evaluacion.reprobar_si_escapa", true):
+		motivos.append("enemigo sin derribar: " + ", ".join(sin_derribar))
+	if puntaje < Config.num("evaluacion.aprobado", 70.0):
+		motivos.append("puntaje menor a %d" % int(Config.num("evaluacion.aprobado", 70.0)))
 	return {
 		"operador": mundo.operador,
 		"escenario": str(mundo.escenario.get("nombre", "")),
@@ -92,7 +105,8 @@ func resumen(abortado: bool) -> Dictionary:
 		"duracion_s": snappedf(mundo.tiempo, 0.1),
 		"abortado": abortado,
 		"puntaje": int(round(puntaje)),
-		"aprobado": not abortado and not grave and puntaje >= Config.num("evaluacion.aprobado", 70.0),
+		"aprobado": motivos.is_empty(),
+		"motivo_no_aprobado": "; ".join(motivos),
 		"lanzamientos": mundo.lanzador.lanzados,
 		"impactos": impactos,
 		"fuentes_usadas": mundo.lanzador.bcus_usadas,

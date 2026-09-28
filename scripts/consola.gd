@@ -763,8 +763,10 @@ func _texto_resultado(r: Dictionary) -> String:
 	s.append("[b]%s[/b]   operador: %s" % [r["escenario"], r["operador"] if r["operador"] != "" else "-"])
 	if r.has("condiciones"):
 		s.append("[color=#aaa]%s[/color]" % r["condiciones"])
-	s.append("[font_size=28][color=%s]%d / 100  %s[/color][/font_size]%s" % [color, r["puntaje"],
-			"APROBADO" if r["aprobado"] else "NO APROBADO", "  (terminado antes de tiempo)" if r["abortado"] else ""])
+	s.append("[font_size=28][color=%s]%d / 100  %s[/color][/font_size]" % [color, r["puntaje"],
+			"APROBADO" if r["aprobado"] else "NO APROBADO"])
+	if str(r.get("motivo_no_aprobado", "")) != "":
+		s.append("[color=#f99]Motivo: %s[/color]" % r["motivo_no_aprobado"])
 	s.append("Lanzamientos %d - impactos %d - fuentes usadas %d - duracion %.0f s%s" % [r["lanzamientos"], r["impactos"],
 			r["fuentes_usadas"], r["duracion_s"],
 			"" if r["tiempo_reaccion_s"] == null else " - reaccion %.1f s" % r["tiempo_reaccion_s"]])

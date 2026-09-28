@@ -85,6 +85,7 @@
 
   "evaluacion": {
     "exigir_iff": true,
+    "reprobar_si_escapa": true,
     "cono_deteccion_deg": 5,
     "penalizacion": { "leve": 5, "media": 15, "grave": 100, "escapado": 30 },
     "aprobado": 70

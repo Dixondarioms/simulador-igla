@@ -23,6 +23,14 @@ Al terminar se ven el puntaje y los errores de procedimiento. Todo se guarda en 
 | Media | Disparo sin captura, sin IFF, fuera de alcance, fuente agotada |
 | Grave | Disparo contra aeronave amiga: puntaje 0 |
 
+Para aprobar hacen falta tres cosas:
+
+- **Todos los enemigos derribados.** Si uno escapa o sigue en vuelo al acabarse el tiempo, el ejercicio reprueba siempre, aunque el puntaje alcance (`evaluacion.reprobar_si_escapa`).
+- **Ningún error grave.**
+- **Al menos 70 puntos.**
+
+La pantalla de resultados dice el motivo cuando no se aprueba.
+
 ## Dos pantallas: proyección y consola
 
 - **Proyección** (monitor del proyector): solo la escena que ve el operador y la mira colimadora. No muestra nada del instructor. Entre ejercicios dice "en espera".
