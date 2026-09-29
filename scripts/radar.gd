@@ -16,7 +16,8 @@ extends Control
 ## radar real): aparecen cuando suben o se acercan.
 
 const COLOR_FONDO := Color(0.02, 0.07, 0.04)
-const COLOR_FOSFORO := Color(0.35, 1.0, 0.45)
+const COLOR_FOSFORO := Color(0.5, 1.7, 0.65)      # HDR: brilla con el glow de la consola
+const Tema := preload("res://scripts/tema.gd")
 const COLOR_REJILLA := Color(0.2, 0.55, 0.28, 0.55)
 const COLOR_AMIGO := Color(0.35, 0.75, 1.0)
 const COLOR_HOSTIL := Color(1.0, 0.35, 0.3)
@@ -92,7 +93,7 @@ func _draw() -> void:
 	var r := minf(size.x, size.y) * 0.5 - 22.0
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.02, 0.015))
 	draw_circle(c, r, COLOR_FONDO)
-	var fuente := ThemeDB.fallback_font
+	var fuente: Font = Tema.mono if Tema.mono != null else ThemeDB.fallback_font
 
 	# Anillos y rumbos.
 	for i in range(1, 5):

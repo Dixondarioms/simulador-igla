@@ -16,6 +16,7 @@ const Lanzador := preload("res://scripts/lanzador.gd")
 const Blanco := preload("res://scripts/blanco.gd")
 const Cielo := preload("res://scripts/cielo.gd")
 const Ambiente := preload("res://scripts/ambiente.gd")
+const Vegetacion := preload("res://scripts/vegetacion.gd")
 
 var escenario: Dictionary = {}
 var operador := ""
@@ -24,6 +25,10 @@ var operador := ""
 var opciones: Dictionary = {}
 var tiempo := 0.0
 var finalizado := false
+## Vista previa del menu: se ve el escenario en la proyeccion (cielo, hora,
+## ambiente, aeronaves volando) sin lanzador ni evaluacion, y la camara
+## recorre sola el sector.
+var vista_previa := false
 
 var terreno
 var cielo
@@ -46,6 +51,7 @@ func preparar(esc: Dictionary, op: String, opc: Dictionary = {}) -> void:
 	escenario = esc
 	operador = op
 	opciones = opc
+	vista_previa = bool(opc.get("_vista_previa", false))
 
 
 func _ready() -> void:
@@ -75,7 +81,16 @@ func _ready() -> void:
 			a.free()
 	terreno.construir()
 	add_child(terreno)
-	terreno.poblar_arboles(self)
+	# Arboles, arbustos y pasto de los ambientes descargados; si no estan,
+	# conos.
+	var t_veg := Time.get_ticks_msec()
+	var veg := Vegetacion.new()
+	add_child(veg)
+	if veg.poblar(terreno, int(escenario.get("semilla", 11)) + 3):
+		print("vegetacion: %d bloques en %d ms" % [veg.get_child_count(), Time.get_ticks_msec() - t_veg])
+	else:
+		veg.queue_free()
+		terreno.poblar_arboles(self)
 
 	sonidos = Sonidos.new()
 	add_child(sonidos)
@@ -127,7 +142,7 @@ func _physics_process(_dt: float) -> void:
 	misiles = misiles.filter(func(m): return is_instance_valid(m) and not m.terminado)
 	bengalas = bengalas.filter(func(g): return is_instance_valid(g) and not g.terminado)
 	destellos = destellos.filter(func(e): return tiempo - float(e["t"]) < 1.0)
-	if bool(escenario.get("calibrar", false)):
+	if bool(escenario.get("calibrar", false)) or vista_previa:
 		return
 	var ocupado: bool = not misiles.is_empty() or blancos.any(func(b): return not b.terminado)
 	if ocupado:
@@ -210,7 +225,9 @@ func terminar(abortado: bool) -> void:
 	Entrada.enviar_retorno({"tono": 0, "luz": 0, "vib": 0})
 	get_tree().paused = false
 	var r: Dictionary
-	if bool(escenario.get("calibrar", false)):
+	if vista_previa:
+		r = {"vista_previa": true}
+	elif bool(escenario.get("calibrar", false)):
 		r = {"calibracion": true}
 	else:
 		if abortado:

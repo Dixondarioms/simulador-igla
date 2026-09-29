@@ -35,9 +35,10 @@ La pantalla de resultados dice el motivo cuando no se aprueba.
 
 - **Proyección** (monitor del proyector): solo la escena que ve el operador y la mira colimadora. No muestra nada del instructor. Entre ejercicios dice "en espera".
 - **Consola del instructor** (otro monitor):
-  - **Menú:** operador, escenario, condiciones (clima, hora, cielo, ambiente) y en qué monitor va cada ventana. La configuración de monitores se guarda en `%APPDATA%\SimuladorIgla\puesto.json`.
+  - **Menú:** operador, escenario (con un filtro por tipo y una vista previa: mapa de rutas y, con el botón, la escena en 3D en la proyección, sin lanzador), condiciones (clima, hora, cielo, ambiente) y en qué monitor va cada ventana. La configuración de monitores se guarda en `%APPDATA%\SimuladorIgla\puesto.json`.
   - **Ejercicio:**
     - Lámparas de estado: tubo, tapa, fuente (con su tiempo), buscador, selector, última respuesta del IFF, misiles y facsímil.
+    - Contadores de 7 segmentos de misiles y segundos de la fuente (BCU).
     - Indicador grande: **BLANCO ENGANCHADO** / BUSCANDO / SIN CAPTURA.
     - Barra de señal IR y el misil en vuelo (tiempo y distancia al blanco).
     - **Radar PPI**:
@@ -54,6 +55,8 @@ La pantalla de resultados dice el motivo cuando no se aprueba.
   - **Resultados**: puntaje, aeronaves, errores. Botones para repetir o volver al menú.
 
 Con un solo monitor, la consola se abre como ventana encima de la proyección.
+
+La consola tiene un **tema táctico** (fósforo verde, ámbar de aviso, contadores de 7 segmentos y números que no tiemblan): ver [`docs/tema_tactico.md`](docs/tema_tactico.md).
 
 ## Puesta en marcha
 
@@ -107,8 +110,9 @@ No hace falta el lanzador ni ninguna cámara:
 ## Condiciones: clima, hora, cielo y ambiente
 
 - **Clima**: despejado, poco nuboso, nublado, cubierto o neblina.
-  - Las nubes son procedurales, se mueven con el viento y cambian la luz.
+  - Las nubes son procedurales, se mueven con el viento y cambian la luz; de día despejado o poco nuboso se les suma un velo alto de cirros.
   - La niebla reduce la visibilidad; la consola indica cuántos km se ve.
+  - El revelado usa el tonemap AgX (no quema el cielo), con oclusión ambiental (SSAO) para que el pie de los árboles y las matas no quede tan plano.
 - **Hora**: mañana, mediodía, tarde, atardecer o noche.
   - El sol sale por el este.
   - Al atardecer el horizonte se enciende.
@@ -124,6 +128,8 @@ No hace falta el lanzador ni ninguna cámara:
   | Pradera al pie del macizo | `landscape_forest__mountains.glb` | automático; los cerros tapan parte del cielo |
 
   Los modelos descargados son dioramas de unos cientos de metros. Se escalan a tamaño real y se ponen alrededor del operador; el terreno procedural sigue desde sus bordes hasta el horizonte. El puesto automático busca un lugar parejo, sin árboles encima y con el horizonte libre hacia el frente.
+
+  El terreno procedural se puede texturar (pasto, musgo y roca según la altura y la pendiente; `datos/terreno.json`) con texturas puestas a mano en `texturas\` o, si no hay, con las que ya traen los ambientes descargados; sin ninguna de las dos queda con el color procedural de siempre. Encima se reparten árboles, arbustos y pasto sacados de esos mismos ambientes (`datos/vegetacion.json`, `scripts/vegetacion.gd`); si no hay ningún ambiente descargado, se usan los conos de siempre.
 
 Cada escenario trae su clima, hora y ambiente por defecto. La consola puede cambiarlos.
 
@@ -174,6 +180,8 @@ No están en git (pesan y cada uno tiene su licencia); se copian a mano:
 | `ambientes\` | puestos de tiro `.glb` | `datos/ambientes.json`: escala, puesto (`"auto"` o `[u, v]`), qué nodos quitar |
 | `cielos\` | panoramas | aparecen solos en el menú |
 | `sonidos\` | `explosion_cercana`, `explosion_lejana`, `lanzamiento` (`.ogg`, `.wav` o `.mp3`) | reemplazan a los sonidos generados |
+| `texturas\` | pasto, musgo y roca del terreno (`.jpg` o `.png`, por ejemplo de Poly Haven) | `datos/terreno.json`: qué archivo es cada una y su escala |
+| `fuentes\` | fuentes del tema táctico de la consola | ver [`docs/tema_tactico.md`](docs/tema_tactico.md) |
 
 Cada modelo se escala solo a su largo real y se orienta con `giro_deg`. En un escenario se elige con `"modelo": "f16"`. Los ids son `su33`, `f16`, `fa18`, `f22`, `ah64`, `ah64b`, `ah1w`, `mi24`, `mi24b`, `mi17`, `merlin` y `ch47`. Para comprobar la orientación de un modelo nuevo:
 
@@ -243,6 +251,7 @@ py hardware\imu_falsa.py --calibrar 30 --yaw 7 --pitch 4    rem calibra una pant
 
 En el menú de la consola, **Nuevo escenario** abre el generador y **Editar escenario** abre el elegido. Si es uno de los que vienen con el simulador, se guarda como copia.
 
+- **Tipo:** helicópteros, aviones, mixto, amigo y enemigo (IFF), nocturno o saturación (varias amenazas). El botón **Armar escenario de este tipo** sortea aeronaves, rutas y condiciones acordes (distinto cada vez) para retocar a mano y guardar. Si el escenario no trae `"tipo"`, se deduce solo de sus aeronaves y su hora (`Config.tipo_de`); sirve también para el filtro del menú.
 - **Escenario:** nombre, descripción, misiles, duración (0 = se calcula sola), clima, hora y ambiente.
 - **Aeronaves:** se agregan enemigas o amigas, se duplican o se quitan. Para cada una se eligen el modelo (con su ficha de rendimiento), si es amiga, a los cuántos segundos aparece y las bengalas (-1 = las que trae la aeronave).
 - **Mapa de rutas:** el puesto al centro, el norte arriba, anillos de distancia, el alcance del misil y el relieve del terreno.
@@ -290,10 +299,11 @@ Están en `datos/escenarios/*.json`. El instructor puede añadir los suyos en `%
 }
 ```
 
-- `tipo`: `avion` o `helicoptero`.
+- `tipo` (de cada blanco): `avion` o `helicoptero`.
 - `hora`: `manana`, `mediodia`, `tarde`, `atardecer`, `noche`, o un número.
 - `clima`: `despejado`, `poco_nuboso`, `nublado`, `cubierto` o `neblina`.
 - `ambiente`: `campo`, `cumbre`, `bosque` o `macizo`.
+- `tipo` (del escenario, opcional): `helicopteros`, `aviones`, `mixto`, `iff`, `nocturno` o `saturacion`. Si falta, se deduce de los blancos y la hora.
 
 Los ajustes propios de cada puesto van en `%APPDATA%\SimuladorIgla\parametros.json`. Solo hace falta poner las claves que cambian; pisan a las de `datos/parametros.json`.
 
@@ -307,6 +317,12 @@ Rutas tipo del generador:
 
 ```bat
 Godot_v4.7.2-stable_win64_console.exe --headless --path . -s pruebas/prueba_perfiles.gd
+```
+
+Tema táctico de la consola (fuentes, tamaños, colores y contorno de cada variación):
+
+```bat
+Godot_v4.7.2-stable_win64_console.exe --headless --path . -s pruebas/prueba_tipografia.gd
 ```
 
 Generador de punta a punta (arma un escenario, lo guarda y lo juega con el piloto automático):
@@ -349,7 +365,8 @@ scripts/
   cielo.gd        clima, hora, sol/luna, niebla, panoramas
   ambiente.gd     puesto de tiro con modelo descargado: escala, alturas, puesto
   modelos.gd      carga de GLB (importados o en el momento)
-  terreno.gd      terreno procedural hasta el horizonte
+  terreno.gd      terreno procedural hasta el horizonte, con o sin texturas
+  vegetacion.gd   árboles, arbustos y pasto sacados de los ambientes descargados
   efectos.gd      explosiones, fuego, humo y restos con partículas
   estela.gd       estelas de humo (cinta orientada en la GPU)
   vista.gd        cámara, calibración IMU -> pantalla, paneo, modo mira
@@ -357,10 +374,13 @@ scripts/
   hud.gd          panel y avisos sobre la proyección (un solo monitor)
   evaluacion.gd   registro de eventos, puntaje, resultados en JSON
   sonidos.gd      tonos y explosiones generados en código
+  tema.gd         tema táctico de la consola: fuentes, colores, glow (ver docs/tema_tactico.md)
   bengala.gd, piloto.gd
-shaders/          cielo (nubes, sol, estrellas) y estela
-datos/            parametros.json, modelos.json, ambientes.json, escenarios/
-modelos/ ambientes/ cielos/ sonidos/   descargados (no están en git)
+shaders/          cielo (nubes, sol, estrellas), terreno, vegetación y estela
+datos/            parametros.json, modelos.json, ambientes.json, terreno.json, vegetacion.json, escenarios/
+docs/             tema_tactico.md
+modelos/ ambientes/ cielos/ sonidos/ texturas/ fuentes/   descargados (no están en git)
 hardware/         firmware ESP32, puente serial, IMU falsa
 tests/            pruebas de Python
+pruebas/          pruebas en GDScript (tema, aeronaves, rutas)
 ```

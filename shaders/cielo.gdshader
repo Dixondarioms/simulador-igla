@@ -26,6 +26,7 @@ uniform vec2 viento = vec2(6.0, 2.0);
 uniform float brillo_sol = 1.0;
 uniform float tamano_sol = 1.0;
 uniform float estrellas : hint_range(0.0, 1.0) = 0.0;
+uniform float cirros : hint_range(0.0, 1.0) = 0.35;     // velo alto y fino
 
 uniform sampler2D ruido : filter_linear_mipmap, repeat_enable;
 
@@ -87,11 +88,24 @@ void sky() {
 		float dens = smoothstep(umbral - 0.06, umbral + 0.22, n);
 		// Las partes gruesas quedan en sombra; los bordes finos dejan pasar la luz.
 		float grosor = smoothstep(umbral, umbral + 0.45, n);
-		vec3 cn = mix(nube_luz, nube_sombra, grosor);
+		// Sombra propia: cuanta nube hay entre este punto y el sol. Asi el
+		// lado de cada nube que da al sol queda claro y el otro gris.
+		vec2 hacia_sol = normalize(sd.xz + vec2(1e-4)) * 0.035;
+		float n_sol = fbm(p * escala_nubes + hacia_sol) * 0.75 + texture(ruido, (p * escala_nubes + hacia_sol) * 0.23).r * 0.35 - 0.05;
+		float sombra = smoothstep(umbral, umbral + 0.35, n_sol);
+		vec3 cn = mix(nube_luz, nube_sombra, clamp(max(grosor, sombra * 0.85), 0.0, 1.0));
 		cn += LIGHT0_COLOR * brillo_sol * pow(max(cs, 0.0), 8.0) * (1.0 - grosor) * 0.6;
 		float lejos = smoothstep(0.0, 0.12, h);
 		cn = mix(horizonte, cn, lejos);
 		col = mix(col, cn, dens * opacidad * smoothstep(0.0, 0.04, h));
+	}
+	// Cirros: velo alto, estirado por el viento de altura.
+	if (h > 0.0 && cirros > 0.0) {
+		vec2 q = d.xz / max(h, 0.03) * 9000.0 + viento * TIME * 3.0;
+		float c1 = texture(ruido, q * vec2(0.000012, 0.00005)).r;
+		float c2 = texture(ruido, q * vec2(0.00004, 0.00016) + 0.3).r;
+		float velo = smoothstep(0.55, 0.85, c1) * (0.6 + 0.4 * c2) * cirros * smoothstep(0.02, 0.25, h);
+		col = mix(col, nube_luz * 1.05, velo * 0.55);
 	}
 	COLOR = col;
 }

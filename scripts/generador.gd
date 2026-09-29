@@ -34,6 +34,7 @@ var _duracion: SpinBox
 var _op_clima: OptionButton
 var _op_hora: OptionButton
 var _op_ambiente: OptionButton
+var _op_tipo: OptionButton
 var _lista: ItemList
 var _a_nombre: LineEdit
 var _a_modelo: OptionButton
@@ -105,6 +106,17 @@ func _ready() -> void:
 	t.text = "Generador de escenarios"
 	t.add_theme_font_size_override("font_size", 24)
 	izq.add_child(t)
+
+	# Tipo: el escenario completo de un tipo, listo para retocar.
+	var gt := _grilla(izq)
+	var tipos := []
+	for k in Config.TIPOS:
+		tipos.append([k, Config.TIPOS[k]])
+	_op_tipo = _opcion(gt, "Tipo", tipos)
+	_op_tipo.item_selected.connect(func(_i): esc["tipo"] = _valor(_op_tipo))
+	var bt := HBoxContainer.new()
+	izq.add_child(bt)
+	bt.add_child(_boton("Armar escenario de este tipo", _armar_tipo))
 
 	var g := _grilla(izq)
 	_nombre = LineEdit.new()
@@ -242,6 +254,7 @@ func _ready() -> void:
 	_seleccionar(_op_clima, str(esc.get("clima", "despejado")))
 	_seleccionar(_op_hora, str(esc.get("hora", "mediodia")))
 	_seleccionar(_op_ambiente, str(esc.get("ambiente", "campo")))
+	_seleccionar(_op_tipo, Config.tipo_de(esc))
 	_cargando = false
 	_refrescar_lista()
 	if _lista.item_count > 0:
@@ -392,6 +405,108 @@ func _quitar() -> void:
 		_elegir(j)
 	_actualizar_info()
 	_mapa.queue_redraw()
+
+
+# ------------------------------------------------------------------ tipos ---
+
+## Arma un escenario completo del tipo elegido: aeronaves de la clase que
+## corresponde (al azar entre las disponibles), rutas acordes, condiciones.
+## Cada vez sale distinto; despues se retoca a mano.
+func _armar_tipo() -> void:
+	var tipo := _valor(_op_tipo)
+	var helis := []
+	var aviones := []
+	for m in Config.modelos_disponibles():
+		if str(Config.modelos[m[0]].get("archivo", "")) == "":
+			continue
+		(helis if m[2] == "helicoptero" else aviones).append(m[0])
+	if helis.is_empty():
+		helis = ["helicoptero_simple"]
+	if aviones.is_empty():
+		aviones = ["avion_simple"]
+	var bl := []
+	var hora := "mediodia"
+	var clima: String = ["despejado", "poco_nuboso", "nublado"][_rng.randi() % 3]
+	var ambiente := "campo"
+	var misiles := 2
+	match tipo:
+		"helicopteros":
+			bl.append(_aeronave(helis, false, "emergente", 3))
+			if _rng.randf() < 0.6:
+				bl.append(_aeronave(helis, false, "aproximacion", 30))
+		"aviones":
+			bl.append(_aeronave(aviones, false, ["cruce", "pasada", "aproximacion"][_rng.randi() % 3], 5))
+			if _rng.randf() < 0.5:
+				bl.append(_aeronave(aviones, false, "cruce", 40))
+		"mixto":
+			bl.append(_aeronave(helis, false, "emergente", 3))
+			bl.append(_aeronave(aviones, false, "cruce", 35))
+		"iff":
+			var amigo_heli := _rng.randf() < 0.5
+			bl.append(_aeronave(helis if amigo_heli else aviones, true, "cruce", 3))
+			bl.append(_aeronave(aviones if amigo_heli else helis, false, "aproximacion", 25))
+			if _rng.randf() < 0.4:
+				bl.append(_aeronave(helis, true, "pasada", 50))
+		"nocturno":
+			hora = "noche"
+			clima = ["despejado", "poco_nuboso"][_rng.randi() % 2]
+			if Config.ambientes.has("bosque"):
+				ambiente = "bosque"
+			bl.append(_aeronave(helis, false, ["cruce", "aproximacion"][_rng.randi() % 2], 3))
+		"saturacion":
+			misiles = 4
+			bl.append(_aeronave(helis, false, "emergente", 3))
+			bl.append(_aeronave(aviones, false, "cruce", 20))
+			bl.append(_aeronave(helis, false, "aproximacion", 35))
+			bl.append(_aeronave(aviones, false, "pasada", 55))
+	# Nombres ordenados: Enemigo 1, 2... Amigo 1...
+	var n_e := 0
+	var n_a := 0
+	for b in bl:
+		if b["amigo"]:
+			n_a += 1
+			b["nombre"] = "Amigo %d" % n_a
+		else:
+			n_e += 1
+			b["nombre"] = "Enemigo %d" % n_e
+	esc["blancos"] = bl
+	esc["tipo"] = tipo
+	esc["hora"] = hora
+	esc["clima"] = clima
+	esc["ambiente"] = ambiente
+	esc["misiles"] = misiles
+	esc["duracion_max_s"] = 0
+	esc["nombre"] = "%s (generado)" % Config.TIPOS[tipo]
+	esc["descripcion"] = "Escenario de tipo %s armado por el generador." % Config.TIPOS[tipo].to_lower()
+	_mapa.aeronaves = esc["blancos"]
+	_cargando = true
+	_nombre.text = esc["nombre"]
+	_descripcion.text = esc["descripcion"]
+	_misiles.value = misiles
+	_duracion.value = 0
+	_seleccionar(_op_clima, clima)
+	_seleccionar(_op_hora, hora)
+	_seleccionar(_op_ambiente, ambiente)
+	_cargando = false
+	_mapa.seleccion = 0
+	_refrescar_lista()
+	_lista.select(0)
+	_elegir(0)
+	_estado.text = "Escenario de tipo %s armado: retoque lo que quiera y guarde." % Config.TIPOS[tipo].to_lower()
+
+
+## Una aeronave con una ruta del perfil pedido, con rumbo, distancia y
+## altura al azar dentro de lo razonable para su clase.
+func _aeronave(ids: Array, amigo: bool, perfil: String, retardo: int) -> Dictionary:
+	var id: String = ids[_rng.randi() % ids.size()]
+	var md := Config.modelo_para("", id)
+	var avion := str(md.get("clase", "")) == "avion"
+	var rumbo := fposmod(float(_rng.randi_range(-70, 70)), 360.0)
+	var dist := _rng.randf_range(10000.0, 13000.0) if avion else _rng.randf_range(6500.0, 9000.0)
+	var paso := _rng.randf_range(1200.0, 3500.0) if perfil != "pasada" else _rng.randf_range(200.0, 1200.0)
+	var alt := _rng.randf_range(200.0, 600.0) if avion else _rng.randf_range(40.0, 180.0)
+	return {"nombre": "", "tipo": str(md.get("clase", "helicoptero")), "modelo": id, "amigo": amigo,
+			"retardo_s": retardo, "ruta": Perfiles.generar(perfil, rumbo, dist, paso, alt, _rng.randf() < 0.5)}
 
 
 # ------------------------------------------------------------------ rutas ---

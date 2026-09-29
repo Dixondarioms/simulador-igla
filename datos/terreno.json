@@ -1,0 +1,9 @@
+{
+  "_nota": "Texturas del suelo (shaders/terreno.gdshader). Se usa la primera que exista de cada lista: primero las que el usuario ponga en texturas/ (por ejemplo de Poly Haven), despues las que traen los ambientes descargados. Si no hay ninguna, el suelo queda con el color procedural.",
+  "pasto": ["res://texturas/pasto_diff.jpg", "res://texturas/pasto_diff.png", "res://ambientes/landscape_forest__mountains_0.jpg"],
+  "pasto_normal": ["res://texturas/pasto_nor.jpg", "res://texturas/pasto_nor.png", "res://ambientes/landscape_forest__mountains_1.png"],
+  "musgo": ["res://texturas/musgo_diff.jpg", "res://texturas/musgo_diff.png", "res://ambientes/landscape_forest__mountains_9.jpg"],
+  "roca": ["res://texturas/roca_diff.jpg", "res://texturas/roca_diff.png", "res://ambientes/the_landscape_is_a_forest_in_the_mountains_9.jpg"],
+  "escala_pasto": 0.11,
+  "escala_roca": 0.05
+}

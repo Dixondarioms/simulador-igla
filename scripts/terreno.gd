@@ -73,6 +73,7 @@ func construir() -> void:
 			var h := _altura_malla(x, z)
 			st.set_color(_color(x, z, h))
 			st.set_normal(_normal(x, z))
+			st.set_uv(Vector2(x, z) * 0.11)
 			st.add_vertex(Vector3(x, h, z))
 	for j in CELDAS:
 		for i in CELDAS:
@@ -84,7 +85,12 @@ func construir() -> void:
 			st.add_index(a + 1)
 			st.add_index(c + 1)
 			st.add_index(c)
+	st.generate_tangents()
 	mesh = st.commit()
+	var sm := _material_con_texturas()
+	if sm != null:
+		material_override = sm
+		return
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
@@ -109,6 +115,36 @@ func construir() -> void:
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3.ONE * (1.0 / 60.0)
 	material_override = m
+
+
+## El suelo con texturas reales (shaders/terreno.gdshader, datos/terreno.json);
+## null si no hay texturas de pasto.
+func _material_con_texturas() -> ShaderMaterial:
+	var d := Config.leer_json("res://datos/terreno.json")
+	var pasto := Config.textura(d.get("pasto", []))
+	if pasto == null:
+		return null
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/terreno.gdshader")
+	m.set_shader_parameter("pasto", pasto)
+	m.set_shader_parameter("musgo", Config.textura(d.get("musgo", [])) if Config.textura(d.get("musgo", [])) else pasto)
+	m.set_shader_parameter("roca", Config.textura(d.get("roca", [])) if Config.textura(d.get("roca", [])) else pasto)
+	var nrm := Config.textura(d.get("pasto_normal", []))
+	if nrm != null:
+		m.set_shader_parameter("pasto_normal", nrm)
+	m.set_shader_parameter("escala_pasto", float(d.get("escala_pasto", 0.11)))
+	m.set_shader_parameter("escala_roca", float(d.get("escala_roca", 0.05)))
+	var ruido := FastNoiseLite.new()
+	ruido.frequency = 0.02
+	ruido.fractal_octaves = 4
+	var tex := NoiseTexture2D.new()
+	tex.width = 256
+	tex.height = 256
+	tex.seamless = true
+	tex.generate_mipmaps = true
+	tex.noise = ruido
+	m.set_shader_parameter("ruido", tex)
+	return m
 
 
 ## Arboles sueltos y bosquecillos: sin ellos el llano no da idea de

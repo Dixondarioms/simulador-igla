@@ -96,7 +96,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _boton(nombre: String, v: bool) -> void:
-	if mundo == null or mundo.finalizado or mundo.vista.calibrando:
+	if mundo == null or mundo.finalizado or mundo.vista.calibrando or mundo.vista_previa:
 		return
 	match nombre:
 		"tapa":

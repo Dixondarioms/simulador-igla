@@ -15,6 +15,7 @@ signal punto_elegido(indice: int)
 
 const Terreno := preload("res://scripts/terreno.gd")
 const ESCALAS := [6000.0, 12000.0, 20000.0, 30000.0]
+const Tema := preload("res://scripts/tema.gd")
 
 var aeronaves: Array = []      # los blancos del escenario (diccionarios con "ruta")
 var seleccion := 0             # que aeronave se edita
@@ -22,6 +23,7 @@ var punto_sel := -1
 var alcance_m := 12000.0
 var altura_nueva := 150.0      # altura de los puntos que se agregan
 var semilla := 11
+var editable := true           # false: vista previa del menu (solo mirar y cambiar escala)
 
 var _arrastrando := false
 var _raton := Vector2(-1, -1)
@@ -95,7 +97,7 @@ func _draw() -> void:
 	_actualizar_fondo()
 	if _fondo != null:
 		draw_texture_rect(_fondo, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false)
-	var fuente := ThemeDB.fallback_font
+	var fuente: Font = Tema.mono if Tema.mono != null else ThemeDB.fallback_font
 	var rejilla := Color(0.6, 0.8, 0.6, 0.35)
 	var paso := 2000.0 if alcance_m <= 12000.0 else 5000.0
 	var d := paso
@@ -122,8 +124,11 @@ func _draw() -> void:
 	for i in aeronaves.size():
 		if i != seleccion:
 			_dibujar_ruta(i, false)
-	if seleccion >= 0 and seleccion < aeronaves.size():
+	if editable and seleccion >= 0 and seleccion < aeronaves.size():
 		_dibujar_ruta(seleccion, true)
+	elif not editable:
+		for i in aeronaves.size():
+			_dibujar_ruta(i, true, false)
 
 	# Coordenadas bajo el raton.
 	if _raton.x >= 0.0:
@@ -134,13 +139,13 @@ func _draw() -> void:
 	draw_string(fuente, Vector2(8, 16), "Escala %d km (rueda)" % int(alcance_m / 1000.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.95, 0.85))
 
 
-func _dibujar_ruta(i: int, elegida: bool) -> void:
+func _dibujar_ruta(i: int, elegida: bool, numeros: bool = true) -> void:
 	var a: Dictionary = aeronaves[i]
 	var ruta: Array = a.get("ruta", [])
 	var col := Color(0.4, 0.75, 1.0) if a.get("amigo", false) else Color(1.0, 0.4, 0.35)
 	if not elegida:
 		col.a = 0.55
-	var fuente := ThemeDB.fallback_font
+	var fuente: Font = Tema.mono if Tema.mono != null else ThemeDB.fallback_font
 	var pts := PackedVector2Array()
 	for q in ruta:
 		pts.append(a_pantalla(float(q[0]), float(q[1])))
@@ -154,8 +159,9 @@ func _dibujar_ruta(i: int, elegida: bool) -> void:
 	for k in pts.size():
 		var sel := elegida and k == punto_sel
 		if elegida:
-			draw_circle(pts[k], 7.0 if sel else 5.0, Color.WHITE if sel else col)
-			draw_string(fuente, pts[k] + Vector2(7, -7), "%d (%d m)" % [k + 1, int(ruta[k][2])], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col.lightened(0.3))
+			draw_circle(pts[k], 7.0 if sel else (5.0 if numeros else 3.0), Color.WHITE if sel else col)
+			if numeros:
+				draw_string(fuente, pts[k] + Vector2(7, -7), "%d (%d m)" % [k + 1, int(ruta[k][2])], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col.lightened(0.3))
 		else:
 			draw_circle(pts[k], 2.5, col)
 	if not pts.is_empty():
@@ -173,7 +179,7 @@ func _circulo_punteado(c: Vector2, r: float, col: Color) -> void:
 func _gui_input(evento: InputEvent) -> void:
 	if evento is InputEventMouseMotion:
 		_raton = (evento as InputEventMouseMotion).position
-		if _arrastrando and punto_sel >= 0 and punto_sel < _ruta().size():
+		if editable and _arrastrando and punto_sel >= 0 and punto_sel < _ruta().size():
 			var m := a_mundo(_raton)
 			_ruta()[punto_sel][0] = int(round(m.x))
 			_ruta()[punto_sel][1] = int(round(m.y))
@@ -187,6 +193,8 @@ func _gui_input(evento: InputEvent) -> void:
 		elif b.button_index == MOUSE_BUTTON_WHEEL_DOWN and b.pressed:
 			alcance_m = ESCALAS[mini(ESCALAS.find(alcance_m) + 1, ESCALAS.size() - 1)]
 			queue_redraw()
+		elif not editable:
+			pass
 		elif b.button_index == MOUSE_BUTTON_LEFT:
 			if b.pressed:
 				_clic(b.position, b.shift_pressed)

@@ -20,10 +20,15 @@ signal pantallas_cambiadas(proyeccion: int, consola: int, completa: bool)
 signal repetir
 signal salir
 signal escenarios_cambiados(archivo: String)
+signal vista_previa(escenario: Dictionary, opciones: Dictionary)
+signal cerrar_vista_previa
 
 const Radar := preload("res://scripts/radar.gd")
 const Blanco := preload("res://scripts/blanco.gd")
 const Generador := preload("res://scripts/generador.gd")
+const Mapa := preload("res://scripts/mapa_rutas.gd")
+const Perfiles := preload("res://scripts/perfiles.gd")
+const Tema := preload("res://scripts/tema.gd")
 const Cielo := preload("res://scripts/cielo.gd")
 
 const VERDE := Color(0.25, 0.85, 0.35)
@@ -56,6 +61,15 @@ var _caja_aeronaves: VBoxContainer
 var _eleccion := {}              # indice del blanco -> id de aeronave elegida
 var _desde_generador: Dictionary = {}   # escenario que se esta probando desde el generador
 var generador = null                    # la pagina del generador, si esta abierta
+var _op_tipo: OptionButton
+var _visibles: Array = []               # indices de _escenarios que muestra la lista
+var _elegido := -1                      # indice en _escenarios
+var _mapa_previa
+var _ficha_previa: Label
+var _btn_previa: Button
+var _cont_previa: SubViewportContainer
+var _cam_previa: Camera3D
+var _previa = null                      # el mundo de la vista previa 3D, si esta abierta
 
 # Ejercicio.
 var _titulo: Label
@@ -68,6 +82,8 @@ var _bcu_txt: Label
 var _senal: ProgressBar
 var _senal_txt: Label
 var _misil_txt: Label
+var _lcd_misiles: Label
+var _lcd_bcu: Label
 var _registro: RichTextLabel
 var _radar
 var _cam_tele: Camera3D
@@ -89,10 +105,30 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	var tema := Theme.new()
-	tema.default_font_size = 15
+	# Brillo de fosforo: la ventana dibuja en HDR y un entorno propio con
+	# fondo "canvas" le aplica glow a lo que pase de 1 (los colores HDR del
+	# tema). Mundo 3D propio para que ese entorno no toque la escena; las
+	# camaras de la consola apuntan al mundo del ejercicio a mano.
+	use_hdr_2d = true
+	own_world_3d = true
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CANVAS
+	env.glow_enabled = true
+	env.glow_intensity = 0.9
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.0
+	env.glow_hdr_scale = 1.6
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.set_glow_level(0, 0.0)
+	env.set_glow_level(1, 1.0)
+	env.set_glow_level(2, 0.7)
+	env.set_glow_level(3, 0.4)
+	we.environment = env
+	add_child(we)
 	_raiz = Control.new()
-	_raiz.theme = tema
+	_raiz.theme = Tema.crear()
 	_raiz.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_raiz)
 	window_input.connect(_reenviar)
@@ -101,6 +137,9 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	if pagina == "menu" and _estado_facsimil != null:
 		_estado_facsimil.text = _texto_facsimil()
+		if _previa != null and is_instance_valid(_previa) and _previa.vista != null and _previa.vista.camara != null:
+			_cam_previa.global_transform = _previa.vista.camara.global_transform
+			_cam_previa.fov = _previa.vista.camara.fov
 	elif pagina == "ejercicio" and mundo != null and is_instance_valid(mundo):
 		_refresco -= dt
 		if _refresco <= 0.0:
@@ -134,14 +173,28 @@ func mostrar_menu(escenarios: Array, previas: Dictionary, operador: String, pues
 	_nombre.text = operador
 	_nombre.placeholder_text = "Nombre y grado"
 	izq.add_child(_nombre)
-	izq.add_child(_etiqueta("Escenario"))
+	var ft := HBoxContainer.new()
+	ft.add_theme_constant_override("separation", 8)
+	izq.add_child(ft)
+	ft.add_child(_etiqueta("Escenario   tipo:"))
+	var tipos := [["_todos", "Todos"]]
+	for k in Config.TIPOS:
+		tipos.append([k, Config.TIPOS[k]])
+	tipos.append(["_propios", "Propios (del generador)"])
+	_op_tipo = OptionButton.new()
+	_op_tipo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ids_tipo := []
+	for t in tipos:
+		_op_tipo.add_item(str(t[1]))
+		ids_tipo.append(str(t[0]))
+	_op_tipo.set_meta("ids", ids_tipo)
+	_op_tipo.select(maxi(ids_tipo.find(str(previas.get("_tipo", "_todos"))), 0))
+	_op_tipo.item_selected.connect(func(_i): _llenar_lista())
+	ft.add_child(_op_tipo)
 	_lista = ItemList.new()
 	_lista.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lista.custom_minimum_size = Vector2(0, 150)
-	for e in escenarios:
-		var propio: bool = e.get("_carpeta", "") == "user"
-		_lista.add_item(str(e.get("nombre", e["archivo"])) + ("   [propio]" if propio else ""))
-	_lista.item_selected.connect(_al_elegir)
+	_lista.item_selected.connect(func(i): _al_elegir(_visibles[i]))
 	_lista.item_activated.connect(func(_i): _empezar(false))
 	izq.add_child(_lista)
 	_descripcion = Label.new()
@@ -157,6 +210,37 @@ func mostrar_menu(escenarios: Array, previas: Dictionary, operador: String, pues
 	_caja_aeronaves.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_caja_aeronaves.add_theme_constant_override("separation", 6)
 	desliza.add_child(_caja_aeronaves)
+
+	var previa := VBoxContainer.new()
+	previa.custom_minimum_size = Vector2(430, 0)
+	previa.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	previa.size_flags_stretch_ratio = 1.4
+	previa.add_theme_constant_override("separation", 6)
+	fila.add_child(previa)
+	previa.add_child(_seccion("Vista previa"))
+	_mapa_previa = Mapa.new()
+	_mapa_previa.editable = false
+	_mapa_previa.custom_minimum_size = Vector2(380, 340)
+	_mapa_previa.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	previa.add_child(_mapa_previa)
+	_ficha_previa = Label.new()
+	_ficha_previa.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ficha_previa.add_theme_font_size_override("font_size", 13)
+	previa.add_child(_ficha_previa)
+	_btn_previa = _boton("Vista previa 3D en la proyeccion", _alternar_previa)
+	previa.add_child(_btn_previa)
+	_cont_previa = SubViewportContainer.new()
+	_cont_previa.stretch = true
+	_cont_previa.custom_minimum_size = Vector2(430, 242)
+	_cont_previa.visible = false
+	previa.add_child(_cont_previa)
+	var sv := SubViewport.new()
+	sv.size = Vector2i(430, 242)
+	sv.world_3d = get_tree().root.world_3d
+	_cont_previa.add_child(sv)
+	_cam_previa = Camera3D.new()
+	_cam_previa.far = 30000.0
+	sv.add_child(_cam_previa)
 
 	var der := VBoxContainer.new()
 	der.custom_minimum_size = Vector2(420, 0)
@@ -227,13 +311,105 @@ func mostrar_menu(escenarios: Array, previas: Dictionary, operador: String, pues
 	_estado_facsimil = _etiqueta(_texto_facsimil())
 	vb.add_child(_estado_facsimil)
 
-	if not escenarios.is_empty():
-		var i := 0
-		for k in escenarios.size():
-			if escenarios[k].get("archivo") == previas.get("_escenario", ""):
-				i = k
-		_lista.select(i)
-		_al_elegir(i)
+	_elegido = -1
+	for k in escenarios.size():
+		if escenarios[k].get("archivo") == previas.get("_escenario", ""):
+			_elegido = k
+	_llenar_lista()
+	if _previa != null:
+		previa_abierta(_previa)
+
+
+## La lista segun el tipo elegido (Todos, Helicopteros, ..., Propios).
+func _llenar_lista() -> void:
+	var filtro := _valor(_op_tipo)
+	_lista.clear()
+	_visibles.clear()
+	for k in _escenarios.size():
+		var e: Dictionary = _escenarios[k]
+		var tipo := Config.tipo_de(e)
+		var propio: bool = e.get("_carpeta", "") == "user"
+		if filtro == "_propios" and not propio:
+			continue
+		if filtro != "_todos" and filtro != "_propios" and tipo != filtro:
+			continue
+		_visibles.append(k)
+		_lista.add_item("%s   (%s)%s" % [str(e.get("nombre", e["archivo"])), Config.TIPOS.get(tipo, tipo), "  [propio]" if propio else ""])
+	if _visibles.is_empty():
+		_descripcion.text = "No hay escenarios de este tipo. Arme uno con 'Nuevo escenario'."
+		_mapa_previa.aeronaves = []
+		_mapa_previa.queue_redraw()
+		_ficha_previa.text = ""
+		return
+	var i := maxi(_visibles.find(_elegido), 0)
+	_lista.select(i)
+	_al_elegir(_visibles[i])
+
+
+func _escenario_elegido() -> Dictionary:
+	return _escenarios[_elegido] if _elegido >= 0 and _elegido < _escenarios.size() else {}
+
+
+## Mapa de rutas y ficha del escenario elegido (con las aeronaves que se
+## hayan cambiado en los desplegables).
+func _actualizar_previa() -> void:
+	var esc := _escenario_elegido()
+	if esc.is_empty() or _mapa_previa == null:
+		return
+	var blancos: Array = (esc.get("blancos", []) as Array).duplicate(true)
+	var lineas := PackedStringArray()
+	var alcance := Config.num("alcance.max_m", 5200.0)
+	for i in blancos.size():
+		var b: Dictionary = blancos[i]
+		var id := str(_eleccion.get(str(i), ""))
+		var md := Config.modelo_para(str(b.get("tipo", "helicoptero")), id if id != "" else str(b.get("modelo", "")))
+		var v := float(md.get("rendimiento", {}).get("velocidad_mps", 60.0))
+		if b.has("velocidad_mps") and id == "":
+			v = float(b["velocidad_mps"])
+		var ruta: Array = b.get("ruta", [])
+		lineas.append("%s  %s (%s): aparece a los %d s, %d s dentro del alcance, pasa a %.1f km" % [
+				"AMIGO" if b.get("amigo", false) else "ENEMIGO", str(b.get("nombre", "")), str(md.get("nombre", "")),
+				int(b.get("retardo_s", 0)), int(Perfiles.largo_dentro(ruta, alcance) / maxf(v, 1.0)), Perfiles.paso_minimo(ruta) / 1000.0])
+	_mapa_previa.aeronaves = blancos
+	_mapa_previa.semilla = int(esc.get("semilla", 11))
+	_mapa_previa.queue_redraw()
+	var o := _opciones()
+	var hora: Variant = o.get("hora", esc.get("hora", 12.0))
+	var clave_hora: String = hora if hora is String else Cielo.hora_de_numero(float(hora))
+	var hora_txt := str(Cielo.HORAS.get(clave_hora, {}).get("nombre", clave_hora))
+	var clima := str(o.get("clima", esc.get("clima", "despejado")))
+	var amb := str(o.get("ambiente", esc.get("ambiente", "campo")))
+	_ficha_previa.text = "Tipo: %s.  %s, %s.  Ambiente: %s.  Misiles: %d.  Duracion maxima: %d s.\n%s" % [
+			Config.TIPOS.get(Config.tipo_de(esc), ""), str(Cielo.CLIMAS.get(clima, {}).get("nombre", clima)), hora_txt.to_lower(),
+			str(Config.ambientes.get(amb, {}).get("nombre", amb)), int(esc.get("misiles", 1)), int(esc.get("duracion_max_s", 300)),
+			"\n".join(lineas)]
+
+
+func _alternar_previa() -> void:
+	if _previa != null:
+		cerrar_vista_previa.emit()
+		return
+	var esc := _escenario_elegido()
+	if esc.is_empty():
+		return
+	var o := _opciones()
+	o["aeronaves"] = _eleccion.duplicate()
+	vista_previa.emit(esc, o)
+
+
+## Llamadas desde principal.gd cuando la vista previa 3D se abre o se cierra.
+func previa_abierta(m) -> void:
+	_previa = m
+	if _cont_previa != null and is_instance_valid(_cont_previa):
+		_cont_previa.visible = true
+		_btn_previa.text = "Cerrar vista previa"
+
+
+func previa_cerrada() -> void:
+	_previa = null
+	if _cont_previa != null and is_instance_valid(_cont_previa):
+		_cont_previa.visible = false
+		_btn_previa.text = "Vista previa 3D en la proyeccion"
 
 
 ## Solo los escenarios propios (los del generador, en user://escenarios);
@@ -242,7 +418,7 @@ func _borrar_elegido() -> void:
 	var sel := _lista.get_selected_items()
 	if sel.is_empty():
 		return
-	var e: Dictionary = _escenarios[sel[0]]
+	var e := _escenario_elegido()
 	if e.get("_carpeta", "") != "user":
 		_descripcion.text = "Los escenarios que vienen con el simulador no se pueden borrar. Use 'Editar escenario' para hacer una copia propia."
 		return
@@ -264,8 +440,8 @@ No se puede deshacer." % str(e.get("nombre", ""))
 
 func _editar_elegido() -> void:
 	var sel := _lista.get_selected_items()
-	if not sel.is_empty():
-		mostrar_generador(_escenarios[sel[0]])
+	if not sel.is_empty() and not _escenario_elegido().is_empty():
+		mostrar_generador(_escenario_elegido())
 
 
 # ------------------------------------------------------------- generador ---
@@ -293,6 +469,9 @@ func actualizar_escenarios(escenarios: Array) -> void:
 
 
 func _al_elegir(i: int) -> void:
+	if _previa != null and i != _elegido:
+		cerrar_vista_previa.emit()
+	_elegido = i
 	var esc: Dictionary = _escenarios[i]
 	_descripcion.text = str(esc.get("descripcion", ""))
 	# Si se vuelve al mismo escenario, se recuerda lo elegido la vez anterior.
@@ -345,8 +524,10 @@ func _al_elegir(i: int) -> void:
 				_eleccion[str(indice)] = id
 				ficha.text = Blanco.ficha(Config.modelo_para("", id))
 		o.item_selected.connect(mostrar)
+		o.item_selected.connect(func(_s): _actualizar_previa())
 		mostrar.call(o.selected)
 		_caja_aeronaves.add_child(fila)
+	_actualizar_previa()
 
 
 func _opciones() -> Dictionary:
@@ -362,9 +543,12 @@ func _empezar(demostracion: bool) -> void:
 	var sel := _lista.get_selected_items()
 	if sel.is_empty():
 		return
-	var esc: Dictionary = _escenarios[sel[0]]
+	var esc := _escenario_elegido()
+	if esc.is_empty():
+		return
 	var o := _opciones()
 	o["_escenario"] = esc["archivo"]
+	o["_tipo"] = _valor(_op_tipo)
 	o["aeronaves"] = _eleccion.duplicate()
 	iniciar.emit(esc, o, _nombre.text.strip_edges(), demostracion)
 
@@ -405,7 +589,7 @@ func mostrar_ejercicio(m) -> void:
 	izq.add_theme_constant_override("separation", 6)
 	fila.add_child(izq)
 	_titulo = _etiqueta("")
-	_titulo.add_theme_font_size_override("font_size", 19)
+	_titulo.theme_type_variation = "Encabezado"
 	izq.add_child(_titulo)
 	_condiciones = _etiqueta("")
 	_condiciones.add_theme_color_override("font_color", Color(0.7, 0.76, 0.7))
@@ -421,8 +605,15 @@ func mostrar_ejercicio(m) -> void:
 	izq.add_child(g)
 	for n in ["TUBO", "TAPA", "FUENTE", "BUSCADOR", "SELECTOR", "IFF", "MISILES", "FACSIMIL"]:
 		_lamparas[n] = _lampara(g)
+	# Contadores de 7 segmentos.
+	var lcds := HBoxContainer.new()
+	lcds.add_theme_constant_override("separation", 12)
+	izq.add_child(lcds)
+	_lcd_misiles = _lcd(lcds, "MISILES")
+	_lcd_bcu = _lcd(lcds, "BCU s")
 
 	_bcu_txt = _etiqueta("Fuente (BCU)")
+	_bcu_txt.theme_type_variation = "Telemetria"
 	izq.add_child(_bcu_txt)
 	_bcu = ProgressBar.new()
 	_bcu.max_value = Config.num("bcu.vida_s", 45.0)
@@ -437,11 +628,12 @@ func mostrar_ejercicio(m) -> void:
 	caja.add_theme_stylebox_override("panel", _captura_caja)
 	_captura = Label.new()
 	_captura.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_captura.add_theme_font_size_override("font_size", 24)
+	_captura.theme_type_variation = "Advertencia"
 	caja.add_child(_captura)
 	izq.add_child(caja)
 
 	_senal_txt = _etiqueta("Senal IR")
+	_senal_txt.theme_type_variation = "Telemetria"
 	izq.add_child(_senal_txt)
 	_senal = ProgressBar.new()
 	_senal.max_value = 2.0
@@ -449,6 +641,8 @@ func mostrar_ejercicio(m) -> void:
 	_senal.custom_minimum_size = Vector2(0, 14)
 	izq.add_child(_senal)
 	_misil_txt = _etiqueta("")
+	_misil_txt.theme_type_variation = "Telemetria"
+	_misil_txt.add_theme_color_override("font_color", Tema.AMBAR)
 	izq.add_child(_misil_txt)
 
 	izq.add_child(_seccion("LANZADOR VIRTUAL (sin facsimil)"))
@@ -537,6 +731,32 @@ func _vision_nocturna(base: Environment) -> Environment:
 	return env
 
 
+## Un visor de 7 segmentos con su rotulo.
+func _lcd(padre: Control, rotulo: String) -> Label:
+	var caja := PanelContainer.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.03, 0.035, 0.03)
+	s.set_border_width_all(1)
+	s.border_color = Color(0.25, 0.3, 0.25)
+	s.set_corner_radius_all(3)
+	s.set_content_margin_all(6)
+	caja.add_theme_stylebox_override("panel", s)
+	padre.add_child(caja)
+	var v := VBoxContainer.new()
+	caja.add_child(v)
+	var r := Label.new()
+	r.text = rotulo
+	r.theme_type_variation = "Seccion"
+	r.add_theme_font_size_override("font_size", 11)
+	v.add_child(r)
+	var l := Label.new()
+	l.theme_type_variation = "LCD"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.custom_minimum_size = Vector2(110, 0)
+	v.add_child(l)
+	return l
+
+
 func _lampara(padre: Control) -> Array:
 	var p := PanelContainer.new()
 	var s := StyleBoxFlat.new()
@@ -546,7 +766,9 @@ func _lampara(padre: Control) -> Array:
 	p.add_theme_stylebox_override("panel", s)
 	p.custom_minimum_size = Vector2(182, 0)
 	var l := Label.new()
+	l.theme_type_variation = "Telemetria"
 	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", Tema.BLANCO)
 	p.add_child(l)
 	padre.add_child(p)
 	return [s, l]
@@ -582,15 +804,15 @@ func _camara(padre: Control) -> Array:
 	var sv := SubViewport.new()
 	sv.size = Vector2i(400, 225)
 	sv.msaa_3d = Viewport.MSAA_2X
+	sv.world_3d = get_tree().root.world_3d
 	cont.add_child(sv)
 	var cam := Camera3D.new()
 	cam.near = 0.5
 	cam.far = 30000.0
 	sv.add_child(cam)
 	var t := Label.new()
-	t.add_theme_font_size_override("font_size", 12)
-	t.add_theme_color_override("font_color", Color(0.85, 0.95, 0.85))
-	t.add_theme_color_override("font_outline_color", Color.BLACK)
+	t.theme_type_variation = "Telemetria"
+	t.add_theme_font_size_override("font_size", 13)
 	t.add_theme_constant_override("outline_size", 4)
 	t.position = Vector2(6, 4)
 	cont.add_child(t)
@@ -627,6 +849,9 @@ func _actualizar_estado() -> void:
 		_encender("FACSIMIL", "virtual", APAGADO)
 
 	_bcu.value = l.bcu_restante if l.bcu_activa else 0.0
+	# Ancho fijo: el visor no salta cuando cambia la cantidad de cifras.
+	_lcd_misiles.text = "%2d" % l.misiles_restantes
+	_lcd_bcu.text = "%04.1f" % (l.bcu_restante if l.bcu_activa else 0.0)
 	_bcu_txt.text = "Fuente (BCU): %.1f s   usadas %d/%d" % [l.bcu_restante if l.bcu_activa else 0.0, l.bcus_usadas, int(Config.num("bcu.por_ejercicio", 4))]
 
 	var cap = b.capturado
@@ -810,7 +1035,8 @@ func _pagina(titulo: String) -> VBoxContainer:
 	margen.add_child(vb)
 	var t := Label.new()
 	t.text = titulo
-	t.add_theme_font_size_override("font_size", 28)
+	t.theme_type_variation = "Encabezado"
+	t.add_theme_font_size_override("font_size", 30)
 	vb.add_child(t)
 	return vb
 
@@ -823,8 +1049,7 @@ func _etiqueta(texto: String) -> Label:
 
 func _seccion(texto: String) -> Label:
 	var l := _etiqueta(texto)
-	l.add_theme_color_override("font_color", Color(0.55, 0.85, 0.6))
-	l.add_theme_font_size_override("font_size", 13)
+	l.theme_type_variation = "Seccion"
 	return l
 
 

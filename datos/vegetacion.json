@@ -1,0 +1,27 @@
+{
+  "_nota": "Arboles, arbustos y pasto que se reparten por el terreno. Los prototipos salen de los ambientes descargados (archivo + prefijo del nodo). altura_m: [min, max] reales. peso: cuanto aparece frente a los demas de su clase. Si no hay ningun prototipo, se usan conos.",
+  "prototipos": [
+    { "id": "pino", "clase": "arbol", "peso": 2, "altura_m": [16, 26],
+      "archivo": "res://ambientes/a_forest_3_with_a_road_at_night_for_game.glb", "nodo": "05ade0e713892be5" },
+    { "id": "abeto", "clase": "arbol", "peso": 7, "altura_m": [12, 22],
+      "archivo": "res://ambientes/landscape_forest__mountains.glb", "nodo": "Plane_3135" },
+    { "id": "pino_fino", "clase": "arbol", "peso": 2, "altura_m": [12, 20],
+      "archivo": "res://ambientes/the_landscape_is_a_forest_in_the_mountains.glb", "nodo": "05ade0e713892be5" },
+    { "id": "cipres", "clase": "arbol", "peso": 0.5, "altura_m": [14, 22],
+      "archivo": "res://ambientes/the_landscape_is_a_forest_in_the_mountains.glb", "nodo": "Cylinder_023" },
+    { "id": "arbusto", "clase": "arbusto", "peso": 1, "altura_m": [1.0, 2.4],
+      "archivo": "res://ambientes/a_forest_3_with_a_road_at_night_for_game.glb", "nodo": "3f84aea6648aa6cc" },
+    { "id": "pasto", "clase": "pasto", "peso": 1, "altura_m": [0.35, 0.8],
+      "archivo": "res://ambientes/landscape_forest__mountains.glb", "nodo": "Plane_314" }
+  ],
+  "arboles": 90000,
+  "agrupado": 0.95,
+  "radio_arboles_m": 8000,
+  "claro_m": 90,
+  "arbustos": 9000,
+  "radio_arbustos_m": 2500,
+  "pasto": 20000,
+  "radio_pasto_m": 160,
+  "celda_m": 1000,
+  "viento": { "arbol": 0.015, "arbusto": 0.05, "pasto": 0.12 }
+}

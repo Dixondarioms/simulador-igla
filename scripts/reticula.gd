@@ -38,6 +38,11 @@ func _draw() -> void:
 	if mundo.vista.calibrando:
 		_calibracion()
 		return
+	if mundo.vista_previa:
+		var fuente := ThemeDB.fallback_font
+		draw_string(fuente, Vector2(24, 40), "VISTA PREVIA - " + str(mundo.escenario.get("nombre", "")),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.85))
+		return
 	_mira()
 
 

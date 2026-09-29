@@ -91,6 +91,15 @@ func _process(dt: float) -> void:
 func _actualizar(dt: float) -> void:
 	fuente = "imu" if Entrada.imu_activa() else "raton"
 	camara.fov = rad_to_deg(2.0 * atan(_tan_v()))
+	if mundo.vista_previa:
+		# La camara barre despacio el sector de donde vienen las aeronaves.
+		var centro := float(mundo.escenario.get("vista_inicial", {}).get("yaw", 0.0))
+		cam_yaw = centro + sin(Time.get_ticks_msec() / 1000.0 * 0.12) * 40.0
+		cam_pitch = 4.0
+		local = Vector3(0, 0, -1)
+		_aim = base_camara() * local
+		camara.global_transform = Transform3D(base_camara(), _ojo)
+		return
 	var b: Basis
 	if modo_mira and apunte_forzado == null:
 		if fuente == "imu":

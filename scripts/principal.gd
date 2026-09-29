@@ -23,6 +23,7 @@ extends Node
 ##   --pantalla=1 --completa   monitor de la proyeccion y pantalla completa
 ##   --calibrar                empieza directo la calibracion del facsimil
 ##   --generador[=01]          abre el generador de escenarios (vacio o con uno)
+##   --previa=01               abre el menu con la vista previa 3D de ese escenario
 
 const MundoEscena := preload("res://escenas/mundo.tscn")
 const Piloto := preload("res://scripts/piloto.gd")
@@ -54,6 +55,8 @@ func _ready() -> void:
 	_consola.repetir.connect(func(): _iniciar(_ultimo_esc, _ultimas_opc, _operador, _demostracion))
 	_consola.salir.connect(func(): get_tree().quit())
 	_consola.escenarios_cambiados.connect(_escenarios_cambiados)
+	_consola.vista_previa.connect(_abrir_previa)
+	_consola.cerrar_vista_previa.connect(_cerrar_previa)
 	_colocar_ventanas()
 
 	_operador = str(_args.get("operador", ""))
@@ -84,6 +87,10 @@ func _ready() -> void:
 			_consola.mostrar_generador(base)
 		if _args.has("prueba-generador"):
 			_probar_generador()
+		if _args.has("previa"):
+			_ultimas_opc["_escenario"] = str(_buscar(str(_args["previa"])).get("archivo", ""))
+			_menu()
+			_abrir_previa(_buscar(str(_args["previa"])), _ultimas_opc)
 	if _args.has("captura"):
 		_capturar(get_viewport(), str(_args["captura"]), float(_args.get("captura-t", "8")))
 	if _args.has("captura-consola"):
@@ -209,6 +216,11 @@ func _probar_generador() -> void:
 	var g = _consola.generador
 	g._nombre.text = "Prueba del generador"
 	g.esc["nombre"] = "Prueba del generador"
+	var tipo := str(_args.get("prueba-generador", "1"))
+	if Config.TIPOS.has(tipo):
+		g._seleccionar(g._op_tipo, tipo)
+		g._armar_tipo()
+		g.esc["nombre"] = "Prueba del generador"
 	g._agregar(false)
 	g._seleccionar(g._a_modelo, "f16")
 	g._cambiar_modelo()
@@ -234,6 +246,8 @@ func _menu() -> void:
 
 
 func _iniciar(esc: Dictionary, opciones: Dictionary, operador: String, demostracion: bool) -> void:
+	if _mundo != null and _mundo.vista_previa:
+		_cerrar_previa()
 	if _mundo != null:
 		return
 	_ultimo_esc = esc
@@ -252,6 +266,28 @@ func _iniciar(esc: Dictionary, opciones: Dictionary, operador: String, demostrac
 	_consola.mostrar_ejercicio(_mundo)
 
 
+## Vista previa 3D: el escenario en la proyeccion, sin ejercicio.
+func _abrir_previa(esc: Dictionary, opciones: Dictionary) -> void:
+	if _mundo != null:
+		if _mundo.vista_previa:
+			_cerrar_previa()
+		else:
+			return
+	var o := opciones.duplicate()
+	o["_vista_previa"] = true
+	_espera.visible = false
+	_mundo = MundoEscena.instantiate()
+	_mundo.preparar(esc, "", o)
+	_mundo.terminado.connect(_al_terminar)
+	add_child(_mundo)
+	_consola.previa_abierta(_mundo)
+
+
+func _cerrar_previa() -> void:
+	if _mundo != null and _mundo.vista_previa:
+		_mundo.terminar(true)
+
+
 func _calibrar(opciones: Dictionary) -> void:
 	_iniciar({"nombre": "Calibracion", "archivo": "calibracion", "calibrar": true, "blancos": []},
 			opciones, _operador, false)
@@ -263,6 +299,9 @@ func _al_terminar(r: Dictionary) -> void:
 		_mundo = null
 	_espera.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if r.get("vista_previa", false):
+		_consola.previa_cerrada()
+		return
 	if r.get("calibracion", false):
 		_menu()
 		return

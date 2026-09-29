@@ -87,6 +87,41 @@ func _modelo_disponible(id: String) -> bool:
 	return archivo == "" or ResourceLoader.exists(archivo) or FileAccess.file_exists(ProjectSettings.globalize_path(archivo))
 
 
+## Tipos de escenario, para filtrar la lista y para las plantillas del
+## generador.
+const TIPOS := {
+	"helicopteros": "Helicopteros",
+	"aviones": "Aviones",
+	"mixto": "Mixto (helicopteros y aviones)",
+	"iff": "Amigo y enemigo (IFF)",
+	"nocturno": "Nocturno",
+	"saturacion": "Saturacion (varias amenazas)",
+}
+
+
+## El tipo de un escenario: el que declara ("tipo") o el que se deduce de
+## sus aeronaves y su hora.
+func tipo_de(esc: Dictionary) -> String:
+	var t := str(esc.get("tipo", ""))
+	if TIPOS.has(t):
+		return t
+	var hora: Variant = esc.get("hora", 12.0)
+	if (hora is String and hora == "noche") or (not (hora is String) and (float(hora) < 5.5 or float(hora) > 19.5)):
+		return "nocturno"
+	var enemigos := 0
+	var clases := {}
+	for b in esc.get("blancos", []):
+		if b.get("amigo", false):
+			return "iff"
+		enemigos += 1
+		clases[str(modelo_para(str(b.get("tipo", "helicoptero")), str(b.get("modelo", ""))).get("clase", b.get("tipo", "")))] = true
+	if enemigos >= 3:
+		return "saturacion"
+	if clases.size() == 1:
+		return "helicopteros" if clases.has("helicoptero") else "aviones"
+	return "mixto"
+
+
 ## Todos los escenarios, ordenados por nombre de archivo. Cada uno lleva
 ## ademas la clave "archivo" para poder elegirlo desde la linea de ordenes.
 func escenarios() -> Array:
@@ -134,6 +169,29 @@ func guardar_escenario(esc: Dictionary) -> String:
 		return ""
 	f.store_string(JSON.stringify(limpio_esc, "  "))
 	return archivo
+
+
+## La primera textura que exista de la lista: importada por Godot, o leida
+## del disco en el momento. Guarda las ya cargadas.
+var _texturas := {}
+
+func textura(rutas: Array) -> Texture2D:
+	for r in rutas:
+		var ruta := str(r)
+		if _texturas.has(ruta):
+			return _texturas[ruta]
+		var t: Texture2D = null
+		if ResourceLoader.exists(ruta):
+			t = load(ruta) as Texture2D
+		elif FileAccess.file_exists(ProjectSettings.globalize_path(ruta)):
+			var img := Image.load_from_file(ProjectSettings.globalize_path(ruta))
+			if img != null and not img.is_empty():
+				img.generate_mipmaps()
+				t = ImageTexture.create_from_image(img)
+		if t != null:
+			_texturas[ruta] = t
+			return t
+	return null
 
 
 static func leer_json(ruta: String) -> Dictionary:

@@ -146,6 +146,7 @@ func construir(padre: Node3D, clima_: String, hora_: String, panorama_: String =
 		_material.set_shader_parameter("tamano_sol", 1.2 if es_noche else 1.0)
 		_material.set_shader_parameter("estrellas", (1.0 - float(c["cobertura"])) if es_noche else 0.0)
 		_material.set_shader_parameter("ruido", _textura_ruido())
+		_material.set_shader_parameter("cirros", 0.0 if es_noche else (0.45 if clima in ["despejado", "poco_nuboso"] else 0.2))
 		cielo.sky_material = _material
 
 	# --- el entorno: luz ambiente del cielo, niebla con el color del horizonte
@@ -155,8 +156,17 @@ func construir(padre: Node3D, clima_: String, hora_: String, panorama_: String =
 	entorno.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	entorno.ambient_light_energy = ambiente
 	entorno.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	entorno.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	entorno.tonemap_white = 6.0
+	# AgX: el paso de luces a sombras mas parecido a una foto (no quema el cielo).
+	entorno.tonemap_mode = Environment.TONE_MAPPER_AGX
+	entorno.tonemap_exposure = 1.05
+	# Oclusion ambiental: pie de los arboles y las matas mas oscuro.
+	entorno.ssao_enabled = true
+	entorno.ssao_radius = 1.5
+	entorno.ssao_intensity = 1.6
+	entorno.ssao_power = 1.4
+	entorno.adjustment_enabled = true
+	entorno.adjustment_saturation = 0.92
+	entorno.adjustment_contrast = 1.04
 	entorno.fog_enabled = true
 	entorno.fog_light_color = horiz
 	entorno.fog_light_energy = 0.3 if es_noche else 1.0
