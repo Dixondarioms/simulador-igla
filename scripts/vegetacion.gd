@@ -15,6 +15,7 @@ extends Node3D
 ## ejercicio no vuelve a leer los GLB.
 
 const Modelos := preload("res://scripts/modelos.gd")
+const Terreno := preload("res://scripts/terreno.gd")
 
 static var _cache := {}          # "archivo|nodo" -> [[ArrayMesh, altura_ref], ...] o []
 
@@ -87,6 +88,8 @@ func _repartir(terreno, protos: Array, cantidad: int, libre: float, radio: float
 		if _rng.randf() < agrupado and _manchas.get_noise_2d(x, z) < 0.22:
 			continue
 		if terreno.ambiente != null and (terreno.ambiente.rect as Rect2).grow(6.0).has_point(Vector2(x, z)):
+			continue
+		if terreno.ambiente == null and Vector2(x, z).distance_to(Terreno.LAGO_CENTRO) < Terreno.LAGO_RADIO_M + 15.0:
 			continue
 		# Prototipo al azar segun su peso.
 		var elegido := 0
@@ -197,11 +200,16 @@ static func _extraer(raiz: Node3D, modelo: Node3D) -> Array:
 				for k in nn.size():
 					nn[k] = (t.basis * nn[k]).normalized()
 				arr[Mesh.ARRAY_NORMAL] = nn
-			# Sin tangentes ni huesos: no hacen falta y el formato puede no
-			# coincidir tras moverlos.
+			# Sin tangentes, huesos ni canales custom: no hacen falta y su
+			# formato (a veces empaquetado en bytes) puede no coincidir mas
+			# tras mover los vertices.
 			arr[Mesh.ARRAY_TANGENT] = null
 			arr[Mesh.ARRAY_BONES] = null
 			arr[Mesh.ARRAY_WEIGHTS] = null
+			arr[Mesh.ARRAY_CUSTOM0] = null
+			arr[Mesh.ARRAY_CUSTOM1] = null
+			arr[Mesh.ARRAY_CUSTOM2] = null
+			arr[Mesh.ARRAY_CUSTOM3] = null
 			superficies.append([arr, m.get_active_material(s)])
 	var alto := mx.y - mn.y
 	if superficies.is_empty() or alto <= 0.0:

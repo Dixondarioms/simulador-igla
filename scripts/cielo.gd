@@ -96,6 +96,9 @@ func construir(padre: Node3D, clima_: String, hora_: String, panorama_: String =
 	luz.rotation_degrees = Vector3(-elev, 180.0 - azimut, 0.0)
 	luz.shadow_enabled = true
 	luz.directional_shadow_max_distance = 500.0
+	luz.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	# Penumbra suave: el sol real no es un punto, tiene medio grado de ancho.
+	luz.light_angular_distance = 0.5
 
 	# Colores segun la altura del sol: dia, sol bajo, ocaso, noche.
 	var k_bajo := 1.0 - smoothstep(6.0, 28.0, elev)
@@ -164,6 +167,10 @@ func construir(padre: Node3D, clima_: String, hora_: String, panorama_: String =
 	entorno.ssao_radius = 1.5
 	entorno.ssao_intensity = 1.6
 	entorno.ssao_power = 1.4
+	# Reflejos en pantalla: el lago y el vidrio de las cabinas reflejan el
+	# cielo y el terreno de verdad, no solo el color liso del ambiente.
+	entorno.ssr_enabled = true
+	entorno.ssr_max_steps = 56
 	entorno.adjustment_enabled = true
 	entorno.adjustment_saturation = 0.92
 	entorno.adjustment_contrast = 1.04
@@ -177,6 +184,14 @@ func construir(padre: Node3D, clima_: String, hora_: String, panorama_: String =
 	entorno.glow_intensity = 0.9
 	entorno.glow_bloom = 0.05
 	entorno.glow_hdr_threshold = 1.2
+	# Iluminacion global: el suelo rebota luz sobre la panza de las aeronaves
+	# y la vegetacion, en vez de que la sombra quede negra lisa. El area util
+	# (unos 300 m) alcanza de sobra: el operador no se mueve del origen.
+	entorno.sdfgi_enabled = true
+	entorno.sdfgi_use_occlusion = true
+	entorno.sdfgi_read_sky_light = true
+	entorno.sdfgi_energy = 1.0
+	entorno.sdfgi_bounce_feedback = 0.5
 	var we := WorldEnvironment.new()
 	we.environment = entorno
 	padre.add_child(we)

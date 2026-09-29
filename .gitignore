@@ -13,3 +13,9 @@ cielos/*
 !cielos/.gitkeep
 sonidos/*
 !sonidos/.gitkeep
+vegetacion/*
+!vegetacion/.gitkeep
+texturas/*
+!texturas/.gitkeep
+fuentes/*
+!fuentes/.gitkeep

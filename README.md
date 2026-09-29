@@ -112,7 +112,7 @@ No hace falta el lanzador ni ninguna cámara:
 - **Clima**: despejado, poco nuboso, nublado, cubierto o neblina.
   - Las nubes son procedurales, se mueven con el viento y cambian la luz; de día despejado o poco nuboso se les suma un velo alto de cirros.
   - La niebla reduce la visibilidad; la consola indica cuántos km se ve.
-  - El revelado usa el tonemap AgX (no quema el cielo), con oclusión ambiental (SSAO) para que el pie de los árboles y las matas no quede tan plano.
+  - El revelado usa el tonemap AgX (no quema el cielo), con oclusión ambiental (SSAO), iluminación global (SDFGI: el suelo rebota luz sobre la panza de las aeronaves y la vegetación) y reflejos en pantalla (SSR, para el lago y las cabinas).
 - **Hora**: mañana, mediodía, tarde, atardecer o noche.
   - El sol sale por el este.
   - Al atardecer el horizonte se enciende.
@@ -129,7 +129,9 @@ No hace falta el lanzador ni ninguna cámara:
 
   Los modelos descargados son dioramas de unos cientos de metros. Se escalan a tamaño real y se ponen alrededor del operador; el terreno procedural sigue desde sus bordes hasta el horizonte. El puesto automático busca un lugar parejo, sin árboles encima y con el horizonte libre hacia el frente.
 
-  El terreno procedural se puede texturar (pasto, musgo y roca según la altura y la pendiente; `datos/terreno.json`) con texturas puestas a mano en `texturas\` o, si no hay, con las que ya traen los ambientes descargados; sin ninguna de las dos queda con el color procedural de siempre. Encima se reparten árboles, arbustos y pasto sacados de esos mismos ambientes (`datos/vegetacion.json`, `scripts/vegetacion.gd`); si no hay ningún ambiente descargado, se usan los conos de siempre.
+  El terreno procedural se puede texturar (pasto, musgo y roca según la altura y la pendiente; `datos/terreno.json`) con texturas puestas a mano en `texturas\` o, si no hay, con las que ya traen los ambientes descargados; sin ninguna de las dos queda con el color procedural de siempre. Encima se reparten árboles, arbustos y pasto sacados de esos mismos ambientes más los que se agreguen en `vegetacion\` (`datos/vegetacion.json`, `scripts/vegetacion.gd`); si no hay ningún ambiente descargado, se usan los conos de siempre.
+
+  En el campo abierto (sin ambiente descargado) hay además un pequeño **lago** con oleaje animado (`shaders/agua.gdshader`), a unos 800 m del puesto.
 
 Cada escenario trae su clima, hora y ambiente por defecto. La consola puede cambiarlos.
 
@@ -178,6 +180,7 @@ No están en git (pesan y cada uno tiene su licencia); se copian a mano:
 |---|---|---|
 | `modelos\` | aeronaves `.glb` | `datos/modelos.json`: archivo, giro para que la nariz mire al frente, largo real |
 | `ambientes\` | puestos de tiro `.glb` | `datos/ambientes.json`: escala, puesto (`"auto"` o `[u, v]`), qué nodos quitar |
+| `vegetacion\` | plantas sueltas `.glb` (además de las que ya traen los ambientes) | `datos/vegetacion.json`: archivo, nodo, clase (árbol/arbusto/pasto), altura real |
 | `cielos\` | panoramas | aparecen solos en el menú |
 | `sonidos\` | `explosion_cercana`, `explosion_lejana`, `lanzamiento`, `motor_helicoptero`, `motor_avion` (`.ogg`, `.wav` o `.mp3`) | reemplazan a los sonidos generados; los dos motores se ponen en loop solos |
 | `texturas\` | pasto, musgo y roca del terreno (`.jpg` o `.png`, por ejemplo de Poly Haven) | `datos/terreno.json`: qué archivo es cada una y su escala |
@@ -380,10 +383,10 @@ scripts/
   sonidos.gd      tonos y explosiones generados en código
   tema.gd         tema táctico de la consola: fuentes, colores, glow (ver docs/tema_tactico.md)
   bengala.gd, piloto.gd
-shaders/          cielo (nubes, sol, estrellas), terreno, vegetación y estela
+shaders/          cielo (nubes, sol, estrellas), terreno, vegetación, agua y estela
 datos/            parametros.json, modelos.json, ambientes.json, terreno.json, vegetacion.json, escenarios/
 docs/             tema_tactico.md
-modelos/ ambientes/ cielos/ sonidos/ texturas/ fuentes/   descargados (no están en git)
+modelos/ ambientes/ vegetacion/ cielos/ sonidos/ texturas/ fuentes/   descargados (no están en git)
 hardware/         firmware ESP32, puente serial, IMU falsa
 tests/            pruebas de Python
 pruebas/          pruebas en GDScript (tema, aeronaves, rutas)
