@@ -84,6 +84,9 @@ static func _bisagra(n: Node3D, pivote: Node3D, eje_avion: Vector3) -> Array:
 	bisagra.position = centro
 	var i := n.get_index()
 	padre.remove_child(n)
+	# Sin esto, Godot avisa que el owner (el nodo raiz del GLB importado)
+	# queda inconsistente: aca no se guarda escena, el owner no hace falta.
+	n.owner = null
 	padre.add_child(bisagra)
 	padre.move_child(bisagra, i)
 	bisagra.add_child(n)
