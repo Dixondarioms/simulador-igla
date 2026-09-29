@@ -96,6 +96,13 @@ var _ultimo_punto := Vector3.ZERO    # donde cayo la ultima aeronave
 var _t_ultimo := -100.0
 var _nombre_ultimo := ""
 
+# Resultados: repaso cronologico.
+var _repaso_eventos: Array = []
+var _repaso_indice := 0
+var _repaso_lista: ItemList
+var _repaso_paso: Label
+var _repaso_detalle: RichTextLabel
+
 
 func _init() -> void:
 	title = "Simulador Igla - Consola del instructor"
@@ -943,20 +950,25 @@ func _al_evento(e: Dictionary) -> void:
 	var tipo: String = e["tipo"]
 	if tipo in ["deteccion", "buscador", "bcu_lista"]:
 		return
-	var col := "#b8c8b8"
-	match tipo:
-		"error":
-			col = "#ff6b5e"
-		"captura", "derribado", "iff_respuesta":
-			col = "#6fe07f"
-		"lanzamiento", "misil", "misil_enganado", "bengalas", "evasion":
-			col = "#ffb347"
-		"aparicion":
-			col = "#8fc8ff"
 	var datos := ""
 	if e.has("distancia_m"):
 		datos = "  %.1f km" % (float(e["distancia_m"]) / 1000.0)
-	_registro.append_text("[color=%s][%6.1f] %s %s%s[/color]\n" % [col, float(e["t"]), tipo.replace("_", " ").to_upper(), str(e.get("detalle", "")), datos])
+	_registro.append_text("[color=%s][%6.1f] %s %s%s[/color]\n" % [_color_evento(tipo), float(e["t"]), tipo.replace("_", " ").to_upper(), str(e.get("detalle", "")), datos])
+
+
+## El mismo color para un tipo de evento en el registro en vivo y en el
+## repaso de resultados.
+func _color_evento(tipo: String) -> String:
+	match tipo:
+		"error":
+			return "#ff6b5e"
+		"captura", "derribado", "iff_respuesta":
+			return "#6fe07f"
+		"lanzamiento", "misil", "misil_enganado", "bengalas", "evasion":
+			return "#ffb347"
+		"aparicion":
+			return "#8fc8ff"
+	return "#b8c8b8"
 
 
 # ------------------------------------------------------------ resultados ---
@@ -967,10 +979,12 @@ func mostrar_resultados(r: Dictionary) -> void:
 	var vb := _pagina("Resultado")
 	var texto := RichTextLabel.new()
 	texto.bbcode_enabled = true
-	texto.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	texto.custom_minimum_size = Vector2(900, 400)
+	texto.fit_content = true
+	texto.custom_minimum_size = Vector2(900, 0)
 	texto.text = _texto_resultado(r)
 	vb.add_child(texto)
+	vb.add_child(_seccion("Repaso del ejercicio"))
+	_construir_repaso(vb, r.get("eventos", []))
 	var botones := HBoxContainer.new()
 	botones.add_theme_constant_override("separation", 10)
 	vb.add_child(botones)
@@ -1013,6 +1027,74 @@ func _texto_resultado(r: Dictionary) -> String:
 		s.append("")
 		s.append("[color=#999]Guardado en %s[/color]" % r["archivo_resultado"])
 	return "\n".join(s)
+
+
+## Lista de todo lo que paso, en orden, para recorrer paso a paso: sirve para
+## el repaso del instructor con el operador despues del ejercicio.
+func _construir_repaso(padre: Control, eventos: Array) -> void:
+	_repaso_eventos = eventos
+	_repaso_indice = 0
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 14)
+	fila.custom_minimum_size = Vector2(0, 260)
+	padre.add_child(fila)
+
+	_repaso_lista = ItemList.new()
+	_repaso_lista.custom_minimum_size = Vector2(380, 0)
+	_repaso_lista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_repaso_lista.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for e in _repaso_eventos:
+		_repaso_lista.add_item("[%6.1f]  %s  %s" % [float(e["t"]), str(e["tipo"]).replace("_", " ").to_upper(), str(e.get("detalle", ""))])
+	_repaso_lista.item_selected.connect(_ir_a_paso)
+	fila.add_child(_repaso_lista)
+
+	var der := VBoxContainer.new()
+	der.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	der.add_theme_constant_override("separation", 8)
+	fila.add_child(der)
+	_repaso_paso = _seccion("")
+	der.add_child(_repaso_paso)
+	_repaso_detalle = RichTextLabel.new()
+	_repaso_detalle.bbcode_enabled = true
+	_repaso_detalle.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	der.add_child(_repaso_detalle)
+	var nav := HBoxContainer.new()
+	nav.add_theme_constant_override("separation", 10)
+	der.add_child(nav)
+	nav.add_child(_boton("< Anterior", func(): _mover_paso(-1)))
+	nav.add_child(_boton("Siguiente >", func(): _mover_paso(1)))
+
+	if _repaso_eventos.is_empty():
+		_repaso_paso.text = "Sin eventos registrados."
+		return
+	_repaso_lista.select(0)
+	_ir_a_paso(0)
+
+
+func _mover_paso(delta: int) -> void:
+	if _repaso_eventos.is_empty():
+		return
+	_ir_a_paso(clampi(_repaso_indice + delta, 0, _repaso_eventos.size() - 1))
+
+
+func _ir_a_paso(i: int) -> void:
+	_repaso_indice = i
+	_repaso_lista.select(i)
+	_repaso_lista.ensure_current_is_visible()
+	var e: Dictionary = _repaso_eventos[i]
+	var tipo: String = e["tipo"]
+	_repaso_paso.text = "Paso %d / %d" % [i + 1, _repaso_eventos.size()]
+	var extras := PackedStringArray()
+	for k in e.keys():
+		if k in ["t", "tipo", "detalle"]:
+			continue
+		extras.append("%s: %s" % [k, str(e[k])])
+	var texto := "[font_size=22][color=%s][%.1f s] %s[/color][/font_size]" % [_color_evento(tipo), float(e["t"]), tipo.replace("_", " ").to_upper()]
+	if str(e.get("detalle", "")) != "":
+		texto += "\n%s" % str(e["detalle"])
+	if not extras.is_empty():
+		texto += "\n[color=#999]%s[/color]" % ", ".join(extras)
+	_repaso_detalle.text = texto
 
 
 # --------------------------------------------------------------- piezas ---

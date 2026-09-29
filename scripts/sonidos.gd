@@ -1,8 +1,9 @@
 extends Node
 ## Los sonidos del lanzador, fabricados aqui mismo con ondas: el tono del
 ## buscador (lo que el operador escucha para saber que tiene el blanco), la
-## respuesta del IFF, el arranque de la fuente, el lanzamiento y las
-## explosiones lejanas. No hace falta ningun archivo de audio.
+## respuesta del IFF, el arranque de la fuente, el lanzamiento, las
+## explosiones lejanas y el motor de las aeronaves en vuelo. No hace falta
+## ningun archivo de audio.
 ##
 ## El tono continuo se pide cambiando frecuencia/volumen/pulsos/ruido; los
 ## sonidos sueltos se piden por nombre con reproducir().
@@ -102,7 +103,15 @@ func _fabricar() -> void:
 	_sonidos["explosion_cercana"] = _wav(_normalizar(_explosion(false), 0.97))
 	_sonidos["explosion_lejana"] = _wav(_normalizar(_explosion(true), 0.97))
 	_sonidos["explosion"] = _sonidos["explosion_lejana"]
+	_sonidos["motor_helicoptero"] = _wav_loop(_normalizar(_motor_helicoptero(), 0.8))
+	_sonidos["motor_avion"] = _wav_loop(_normalizar(_motor_avion(), 0.8))
 	_cargar_propios()
+
+
+## El AudioStream ya fabricado (o cargado de sonidos/), para que otros nodos
+## (las aeronaves) lo pongan en su propio AudioStreamPlayer.
+func stream(nombre: String) -> AudioStream:
+	return _sonidos.get(nombre)
 
 
 ## Si en sonidos/ hay un archivo con el mismo nombre (explosion_cercana.ogg,
@@ -124,6 +133,11 @@ func _cargar_propios() -> void:
 			"wav":
 				s = AudioStreamWAV.load_from_file(ruta)
 		if s != null:
+			if nombre in ["motor_helicoptero", "motor_avion"]:
+				if s is AudioStreamWAV:
+					(s as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+				else:
+					s.set("loop", true)
 			_sonidos[nombre] = s
 			print("sonido propio: ", a)
 
@@ -153,6 +167,44 @@ func _lanzamiento() -> PackedFloat32Array:
 	retardo.resize(int(0.3 * MUESTREO))
 	retardo.append_array(motor)
 	return _mezcla(m, _mezcla(retardo, _ruido_env(2.9, 0.3, 2.4, 0.05, 0.6)))
+
+
+## Rotor y motor de un helicoptero, en loop: el "wop wop" grave de las aspas
+## (11 Hz, como un bimotor de 2 palas) modula un zumbido de turbina. Sin
+## ataque ni caida, para que no chasquee al repetirse.
+func _motor_helicoptero() -> PackedFloat32Array:
+	var n := int(2.0 * MUESTREO)
+	var m := PackedFloat32Array()
+	m.resize(n)
+	var zumbido := 0.0
+	for i in n:
+		var t := float(i) / MUESTREO
+		var pala := 0.55 + 0.45 * sin(TAU * 11.0 * t)
+		zumbido += 0.08 * (_rng.randf_range(-1.0, 1.0) - zumbido)
+		var motor := sin(TAU * 95.0 * t) * 0.3 + zumbido * 0.55
+		m[i] = motor * pala
+	return m
+
+
+## Turbina de un avion, en loop: silbido agudo mas ruido de fondo, sin las
+## pulsaciones del rotor.
+func _motor_avion() -> PackedFloat32Array:
+	var n := int(2.0 * MUESTREO)
+	var m := PackedFloat32Array()
+	m.resize(n)
+	var silbido := 0.0
+	for i in n:
+		var t := float(i) / MUESTREO
+		silbido += 0.02 * (_rng.randf_range(-1.0, 1.0) - silbido)
+		m[i] = sin(TAU * 210.0 * t) * 0.2 + sin(TAU * 420.0 * t) * 0.09 + silbido * 0.85
+	return m
+
+
+func _wav_loop(m: PackedFloat32Array) -> AudioStreamWAV:
+	var w := _wav(m)
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_end = m.size() - 1
+	return w
 
 
 ## Un golpe grave: una senoide que baja de tono y se apaga.

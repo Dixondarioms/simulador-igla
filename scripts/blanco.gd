@@ -75,6 +75,7 @@ var _giro_caida := Vector3.ZERO
 var _humo = null
 var _cuerpo: Node3D
 var _luces: Array = []       # [nodo, fase] de las luces de navegacion
+var _motor: AudioStreamPlayer
 
 
 ## d: el blanco del escenario. Si trae "_consola": true, el instructor eligio
@@ -140,6 +141,7 @@ func _physics_process(dt: float) -> void:
 			_evadir(dt)
 		else:
 			_volar(dt)
+		_actualizar_motor()
 	else:
 		_caer(dt)
 
@@ -181,6 +183,7 @@ func impactado() -> void:
 	vivo = false
 	amenazado = false
 	motivo = "derribado"
+	_detener_motor()
 	_caida = velocidad
 	_giro_caida = Vector3(randf_range(-1, 1), randf_range(-2, 2), randf_range(-1, 1))
 	_humo = Estela.new()
@@ -203,6 +206,7 @@ func _aparecer() -> void:
 	if adelante.distance_to(position) > 0.1:
 		basis = Basis.looking_at((adelante - position).normalized(), Vector3.UP)
 	mundo.evaluacion.registrar("aparicion", nombre, {"tipo": tipo, "modelo": modelo, "amigo": amigo})
+	_iniciar_motor()
 
 
 func _volar(dt: float) -> void:
@@ -344,7 +348,35 @@ func _terminar(por: String) -> void:
 	terminado = true
 	visible = false
 	motivo = por
+	_detener_motor()
 	termino.emit(self, por)
+
+
+## Motor o rotor en vuelo: un sonido en loop cuyo volumen baja con la
+## distancia al operador (sin retardo: no es un evento puntual como la
+## explosion, esta siempre sonando mientras vuela).
+func _iniciar_motor() -> void:
+	_motor = AudioStreamPlayer.new()
+	_motor.stream = mundo.sonidos.stream("motor_avion" if tipo == "avion" else "motor_helicoptero")
+	_motor.volume_db = -60.0
+	add_child(_motor)
+	_motor.play()
+
+
+func _actualizar_motor() -> void:
+	if _motor == null:
+		return
+	var d := global_position.distance_to(mundo.vista.origen())
+	var referencia := 300.0 if tipo == "avion" else 150.0
+	var db := -20.0 * log(maxf(d, referencia) / referencia) / log(10.0) - 8.0
+	_motor.volume_db = clampf(db, -60.0, -2.0)
+
+
+func _detener_motor() -> void:
+	if _motor != null and is_instance_valid(_motor):
+		_motor.stop()
+		_motor.queue_free()
+	_motor = null
 
 
 func _punto(s: float) -> Vector3:

@@ -52,7 +52,7 @@ La pantalla de resultados dice el motivo cuando no se aprueba.
     - **Cámara del misil** mientras vuela; si no, el espejo de la proyección.
     - Registro de eventos con colores.
     - **Lanzador virtual**: botones de tapa, fuente, IFF, gatillo 1ª, disparo y selector, para probar sin facsímil.
-  - **Resultados**: puntaje, aeronaves, errores. Botones para repetir o volver al menú.
+  - **Resultados**: puntaje, aeronaves, errores, y un **repaso** con todo lo que pasó en orden (lista y detalle, con Anterior/Siguiente) para revisarlo paso a paso con el operador. Botones para repetir o volver al menú.
 
 Con un solo monitor, la consola se abre como ventana encima de la proyección.
 
@@ -179,7 +179,7 @@ No están en git (pesan y cada uno tiene su licencia); se copian a mano:
 | `modelos\` | aeronaves `.glb` | `datos/modelos.json`: archivo, giro para que la nariz mire al frente, largo real |
 | `ambientes\` | puestos de tiro `.glb` | `datos/ambientes.json`: escala, puesto (`"auto"` o `[u, v]`), qué nodos quitar |
 | `cielos\` | panoramas | aparecen solos en el menú |
-| `sonidos\` | `explosion_cercana`, `explosion_lejana`, `lanzamiento` (`.ogg`, `.wav` o `.mp3`) | reemplazan a los sonidos generados |
+| `sonidos\` | `explosion_cercana`, `explosion_lejana`, `lanzamiento`, `motor_helicoptero`, `motor_avion` (`.ogg`, `.wav` o `.mp3`) | reemplazan a los sonidos generados; los dos motores se ponen en loop solos |
 | `texturas\` | pasto, musgo y roca del terreno (`.jpg` o `.png`, por ejemplo de Poly Haven) | `datos/terreno.json`: qué archivo es cada una y su escala |
 | `fuentes\` | fuentes del tema táctico de la consola | ver [`docs/tema_tactico.md`](docs/tema_tactico.md) |
 
@@ -202,6 +202,10 @@ Después de agregar modelos, correr `importar_modelos.bat` para que carguen ráp
 ### El sonido de la explosión
 
 Se genera en código con cuatro capas: chasquido, golpe grave, cuerpo y retumbo que rueda. Hay una versión cercana y otra lejana, con el volumen según la distancia. Llega con el **retardo real del sonido**: a 3 km se oye unos 9 s después del fogonazo. Para que suene al instante, poner `"sonido": {"retardo_realista": false}` en los parámetros.
+
+### El sonido de las aeronaves
+
+Cada aeronave en vuelo lleva su motor: rotor y turbina para los helicópteros, silbido de turbina para los aviones, generados en código igual que el resto de los sonidos. Es un sonido continuo (en loop) cuyo volumen baja con la distancia al operador; se corta al ser derribada o al terminar el vuelo.
 
 ## El facsímil
 
