@@ -1,0 +1,8 @@
+# descargas de terceros y salidas regenerables con los scripts de generar/ (ver LEEME.md)
+descargas/
+texturas/
+dida_edificio.fbm/
+dida_edificio.fbx
+dida_edificio.blend
+*.blend1
+renders/*.png
