@@ -688,6 +688,61 @@ for i, (t, x, y, k, g) in enumerate(ARBOLES):
     ob.location = (x, y, 0); ob.rotation_euler = (0, 0, math.radians(g)); kk = k * (0.62 if t == "a" else 0.85); ob.scale = (kk, kk, kk)
     col.objects.link(ob); ob.parent = entorno
 
+
+# ================================================================== VEGETACION DE FAB (Quixel Megascans + banano), licencia Fab Standard
+DESC_FAB = os.path.join(SALIDA, "descargas")
+
+def importar_fab(ruta, conservar=None, altura=None, tam_tex=1024):
+    """Importa un glTF/GLB, deja solo las mallas pedidas (o todas), las une en una pieza, la centra en XY,
+    apoya en Z=0 y la escala a 'altura' metros. Devuelve la malla base (sin collection)."""
+    antes = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=ruta)
+    nuevos = [o for o in bpy.data.objects if o not in antes]
+    mallas = [o for o in nuevos if o.type == "MESH" and (conservar is None or o.name in conservar)]
+    bpy.context.view_layer.update()
+    mats_mundo = {o: o.matrix_world.copy() for o in mallas}     # posicion/rotacion que heredaban del padre del glTF
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in mallas:
+        o.parent = None
+        o.matrix_world = mats_mundo[o]
+        o.select_set(True)
+    for o in nuevos:
+        if o not in mallas: bpy.data.objects.remove(o)
+    bpy.context.view_layer.objects.active = mallas[0]
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if len(mallas) > 1: bpy.ops.object.join()
+    ob = bpy.context.view_layer.objects.active
+    vs = [v.co for v in ob.data.vertices]
+    mn = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))
+    mx = Vector((max(v.x for v in vs), max(v.y for v in vs), max(v.z for v in vs)))
+    k = (altura / (mx.z - mn.z)) if altura else 1.0
+    ob.data.transform(Matrix.Scale(k, 4) @ Matrix.Translation((-(mn.x + mx.x) / 2, -(mn.y + mx.y) / 2, -mn.z)))
+    for c in list(ob.users_collection): c.objects.unlink(ob)
+    for im in bpy.data.images:                     # texturas mas livianas para el GLB
+        if im.size[0] > tam_tex and "Billboard" not in im.name:
+            im.scale(tam_tex, tam_tex)
+    print("fab", os.path.basename(ruta), "tris", sum(len(q.vertices) - 2 for q in ob.data.polygons), "alto", round((mx.z - mn.z) * k, 2))
+    return ob
+
+PALMA_FAB = [importar_fab(os.path.join(DESC_FAB, "fab_palma", "standard", "ukgkcilia_tier_2_nonUE.gltf"), {"SM_ukgkcilia_Var%s_LOD1" % v}, h)
+             for v, h in (("A", 1.5), ("B", 1.75), ("C", 1.6), ("D", 1.1))]
+BANANO_FAB = importar_fab(os.path.join(DESC_FAB, "fab_banano", "banana_tree.glb"), None, 4.2)
+
+def poner(nombre, base, x, y, k, giro, z=0.0):
+    ob = bpy.data.objects.new(nombre, base.data)
+    ob.location = (x, y, z); ob.rotation_euler = (0, 0, math.radians(giro)); ob.scale = (k, k, k)
+    col.objects.link(ob); ob.parent = entorno
+
+# bananos a los lados de la entrada (como en las fotos) y uno junto a la habitacion
+for i, (x, y, k, g) in enumerate([(-6.0, -HY - 1.2, 1.0, 20), (-7.4, -HY - 2.0, 0.8, 140), (6.2, -HY - 1.3, 0.95, 250),
+                                  (7.6, -HY - 2.2, 0.75, 80), (-17.5, AY1 + 1.6, 0.9, 300)]):
+    poner("Banano_%02d" % i, BANANO_FAB, x, y, k, g)
+# macizos de palma Alexandra: jardin de la fachada, esquinas y frente de la habitacion
+MACIZOS = [(-10.5, -HY - 1.0), (-9.0, -HY - 1.6), (9.5, -HY - 1.0), (11.0, -HY - 1.7), (-3.2, -HY - 1.0), (3.0, -HY - 1.0),
+           (-12.6, -HY - 0.6), (12.8, -HY - 0.6), (-24.0, AY1 + 1.2), (-21.0, AY1 + 1.0), (-16.0, AY1 + 1.0), (-27.2, -2.0)]
+for i, (x, y) in enumerate(MACIZOS):
+    poner("Palma_Alexandra_%02d" % i, PALMA_FAB[i % 4], x, y, 1.0 + 0.15 * (i % 3), (i * 67) % 360)
+
 if not decoracion.children:
     bpy.data.objects.remove(decoracion)
 
