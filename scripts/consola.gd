@@ -88,8 +88,11 @@ var _registro: RichTextLabel
 var _radar
 var _cam_tele: Camera3D
 var _tele_txt: Label
-var _cam_2: Camera3D
+var _cam_2: Camera3D                 # vista del operador (centro)
 var _cam2_txt: Label
+var _cam_misil: Camera3D             # recuadro detras del misil
+var _cam_misil_txt: Label
+var _cont_misil: SubViewportContainer
 var _virtuales := {}
 var _refresco := 0.0
 var _ultimo_punto := Vector3.ZERO    # donde cayo la ultima aeronave
@@ -676,21 +679,30 @@ func mostrar_ejercicio(m) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		gi.add_child(b)
 
-	# --- Centro: radar.
+	# --- Centro: lo que ve el operador, en grande, con su mira. Si hay un
+	# misil en vuelo, su camara aparece en un recuadro en la esquina.
 	var centro := VBoxContainer.new()
 	centro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fila.add_child(centro)
-	_radar = Radar.new()
-	_radar.mundo = m
-	_radar.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_radar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	centro.add_child(_radar)
-	var nota := _etiqueta("Rueda del raton sobre el radar: alcance 6 / 12 / 20 km")
-	nota.add_theme_font_size_override("font_size", 12)
-	nota.add_theme_color_override("font_color", Color(0.5, 0.6, 0.5))
-	centro.add_child(nota)
+	var r2 := _camara(centro, true)
+	_cam_2 = r2[0]
+	_cam2_txt = r2[1]
+	var vista_op: SubViewportContainer = r2[2]
+	var mira := MiraConsola.new()
+	mira.consola = self
+	vista_op.add_child(mira)
+	var r3 := _camara(vista_op)
+	_cam_misil = r3[0]
+	_cam_misil_txt = r3[1]
+	_cont_misil = r3[2]
+	_cont_misil.custom_minimum_size = Vector2(320, 180)
+	_cont_misil.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_cont_misil.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_cont_misil.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_cont_misil.position -= Vector2(10, 10)
+	_cont_misil.visible = false
 
-	# --- Derecha: camaras y registro.
+	# --- Derecha: telescopio, radar y registro.
 	var der := VBoxContainer.new()
 	der.custom_minimum_size = Vector2(400, 0)
 	der.add_theme_constant_override("separation", 4)
@@ -703,9 +715,14 @@ func mostrar_ejercicio(m) -> void:
 	if m.cielo.es_noche:
 		_cam_tele.environment = _vision_nocturna(m.cielo.entorno)
 	_tele_txt = r1[1]
-	var r2 := _camara(der)
-	_cam_2 = r2[0]
-	_cam2_txt = r2[1]
+	_radar = Radar.new()
+	_radar.mundo = m
+	_radar.custom_minimum_size = Vector2(400, 400)
+	der.add_child(_radar)
+	var nota := _etiqueta("Rueda del raton sobre el radar: alcance 6 / 12 / 20 km")
+	nota.add_theme_font_size_override("font_size", 12)
+	nota.add_theme_color_override("font_color", Color(0.5, 0.6, 0.5))
+	der.add_child(nota)
 	der.add_child(_seccion("REGISTRO"))
 	_registro = RichTextLabel.new()
 	_registro.bbcode_enabled = true
@@ -803,10 +820,16 @@ func _virtual(padre: Control, nombre: String, texto: String, alterna: bool) -> v
 	_virtuales[nombre] = b
 
 
-func _camara(padre: Control) -> Array:
+## Una camara 3D dentro de la consola: [camara, rotulo, contenedor].
+## grande: ocupa todo el lugar que haya (la vista del operador del centro).
+func _camara(padre: Control, grande: bool = false) -> Array:
 	var cont := SubViewportContainer.new()
 	cont.stretch = true
 	cont.custom_minimum_size = Vector2(400, 225)
+	if grande:
+		cont.custom_minimum_size = Vector2(480, 270)
+		cont.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cont.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	padre.add_child(cont)
 	var sv := SubViewport.new()
 	sv.size = Vector2i(400, 225)
@@ -823,7 +846,7 @@ func _camara(padre: Control) -> Array:
 	t.add_theme_constant_override("outline_size", 4)
 	t.position = Vector2(6, 4)
 	cont.add_child(t)
-	return [cam, t]
+	return [cam, t, cont]
 
 
 func _actualizar_estado() -> void:
@@ -928,22 +951,63 @@ func _mover_camaras() -> void:
 		_cam_tele.global_transform = mundo.vista.camara.global_transform
 		_tele_txt.text = "TELESCOPIO  sin blancos"
 
+	# Centro: siempre lo mismo que ve el operador en la proyeccion.
+	var c: Camera3D = mundo.vista.camara
+	_cam_2.global_transform = c.global_transform
+	_cam_2.fov = c.fov
+	_cam2_txt.text = "VISTA DEL OPERADOR"
+
+	# Recuadro: detras del misil mientras vuela.
 	var misil = null
 	for m in mundo.misiles:
 		if is_instance_valid(m) and not m.terminado:
 			misil = m
+	_cont_misil.visible = misil != null
 	if misil != null:
 		var v: Vector3 = misil.velocidad
 		var dir := v.normalized() if v.length() > 1.0 else Vector3.FORWARD
-		_cam_2.global_position = misil.global_position - dir * 22.0 + Vector3.UP * 3.0
-		_cam_2.look_at(misil.global_position + dir * 60.0, Vector3.UP)
-		_cam_2.fov = 45.0
-		_cam2_txt.text = "CAMARA DEL MISIL  %.1f s" % misil.t
-	else:
-		var c: Camera3D = mundo.vista.camara
-		_cam_2.global_transform = c.global_transform
-		_cam_2.fov = c.fov
-		_cam2_txt.text = "PROYECCION (lo que ve el operador)"
+		_cam_misil.global_position = misil.global_position - dir * 22.0 + Vector3.UP * 3.0
+		_cam_misil.look_at(misil.global_position + dir * 60.0, Vector3.UP)
+		_cam_misil.fov = 45.0
+		_cam_misil_txt.text = "CAMARA DEL MISIL  %.1f s" % misil.t
+
+
+## La mira colimadora sobre la vista del operador de la consola: el
+## instructor ve donde apunta el tubo, con el circulo del campo del buscador
+## y la luz de captura, igual que en la proyeccion.
+class MiraConsola extends Control:
+	var consola
+
+	func _ready() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(_dt: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		var m = consola.mundo
+		if m == null or not is_instance_valid(m) or m.vista == null or consola._cam_2 == null:
+			return
+		var cam: Camera3D = consola._cam_2
+		var origen: Vector3 = m.vista.origen()
+		var direccion: Vector3 = m.vista.direccion()
+		var punto: Vector3 = origen + direccion * 1000.0
+		if cam.is_position_behind(punto):
+			return
+		var c := cam.unproject_position(punto)
+		# Radio del campo del buscador en pixeles de esta vista.
+		var borde: Vector3 = origen + direccion.rotated(cam.global_transform.basis.y.normalized(),
+				deg_to_rad(Config.num("buscador.campo_deg", 1.5))) * 1000.0
+		var r := maxf(cam.unproject_position(borde).distance_to(c), 6.0)
+		var col := Color(1.6, 0.7, 0.2)
+		draw_arc(c, r, 0.0, TAU, 40, col, 2.0, true)
+		for i in 4:
+			var d := Vector2.from_angle(i * PI * 0.5)
+			draw_line(c + d * (r + 5.0), c + d * (r + 18.0), col, 2.0, true)
+		var b = m.lanzador.buscador
+		if b.activo and b.capturado != null:
+			draw_circle(c + Vector2(r + 20.0, r + 20.0) * 0.72, 6.0, Color(0.4, 1.8, 0.5))
 
 
 func _al_evento(e: Dictionary) -> void:
